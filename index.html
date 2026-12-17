@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TravelSafe · Riesgo de viaje por carretera</title>
+<meta name="claude:search" content="SIG de riesgo de viaje por carretera en España. El usuario elige origen, destino, día y hora de salida y obtiene un índice de riesgo calculado con la siniestralidad de la DGT, la previsión meteorológica, los avisos de AEMET y las incidencias en tiempo real, con un informe PDF y ficheros GPX y KML para navegar. Mapa oscuro con la red de carreteras coloreada por accidentes, puntos negros e incidencias.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* TravelSafe: SIG oscuro de la familia (gripe aviar, lengua azul). Grafito, señal naranja, rampa de riesgo verde→rojo. */
+:root,:root[data-theme]{color-scheme:dark;--bg:#15181c;--ink:#eef1f4;--mute:#a3acb6;--line:#2c333b;--sea:#0f1418;--land:#1e242a;--panel:#1a1f24;--fp:rgba(22,26,31,.96);--fpl:#333c45;--acc:#f28c1e;--acc2:#ffb347;--nav:#101316}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#0d1013;color:var(--ink);font:15px/1.5 "Public Sans",system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.ic{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn{min-height:44px;padding:8px 16px;border-radius:9px;border:1px solid #c66a0c;background:linear-gradient(180deg,#f28c1e,#d96f05);color:#fff;font-weight:700;cursor:pointer}
+.btn:hover{background:#f59a33}.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.ghost{background:transparent;border-color:var(--fpl);color:var(--ink)}.btn.ghost:hover{border-color:var(--acc2)}
+.hint{font-size:12.5px;color:var(--mute);margin:6px 0 0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<style>
+.nav{position:sticky;top:0;z-index:1200;display:flex;align-items:center;gap:14px;height:64px;padding:0 14px;background:var(--nav);border-bottom:2px solid var(--acc);box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff;flex:none}
+.brand svg{width:40px;height:40px}
+.brand b{font-size:21px;font-weight:800;letter-spacing:-.01em}.brand b i{font-style:normal;color:var(--acc)}
+.brand span{display:block;font-size:12px;color:var(--mute);font-weight:600;margin-top:-3px}
+.navb{display:flex;gap:4px;margin-left:auto;overflow-x:auto;scrollbar-width:none}
+.nb{display:flex;align-items:center;gap:8px;height:44px;padding:0 13px;border:0;border-radius:9px;background:none;color:#d6dde4;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+.nb:hover{background:#1f252b;color:#fff}.nb[aria-pressed=true]{background:linear-gradient(180deg,#f28c1e,#d96f05);color:#fff}
+.mtag{font-size:11px;font-weight:800;border:1px solid var(--acc);color:var(--acc2);border-radius:999px;padding:2px 8px;margin-left:6px}
+@media(max-width:1100px){.nb span{display:none}}
+@media(max-width:700px){.brand span{display:none}.nav{gap:6px}}
+</style>
+<nav class="nav" aria-label="Aplicación">
+ <a class="brand" href="#" aria-label="TravelSafe">
+  <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3 41 9v13c0 11-7.3 19.5-17 23C14.3 41.5 7 33 7 22V9z" fill="#f28c1e"/><path d="M24 3 41 9v13c0 11-7.3 19.5-17 23z" fill="#d96f05"/><path d="M20 38 23 12h2l3 26" fill="#15181c"/><path d="M24 16v3M24 23v3M24 30v4" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+  <div><b>Travel<i>Safe</i></b><span>Riesgo de viaje por carretera</span></div>
+ </a>
+ <div class="navb">
+  <button type="button" class="nb" data-p="pViaje" aria-pressed="true"><svg class="ic" viewBox="0 0 24 24"><path d="M5 21 9 3M19 21 15 3M12 5v2M12 11v2M12 17v2"/></svg><span>Mi viaje</span></button>
+  <button type="button" class="nb" data-p="pCapas" aria-pressed="true"><svg class="ic" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></svg><span>Capas</span></button>
+  <button type="button" class="nb" data-p="pInc" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/></svg><span>Incidencias y avisos</span></button>
+  <button type="button" class="nb" data-go="fuentes"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg><span>Fuentes y método</span></button>
+ </div>
+</nav>
+
+<style>
+.wrap{position:relative}
+#map{height:calc(100vh - 64px);min-height:600px;background:var(--sea)}
+.leaflet-container{background:var(--sea)!important;font:inherit}
+.fp{position:absolute;top:12px;z-index:1000;display:flex;flex-direction:column;max-height:calc(100% - 24px);background:var(--fp);border:1px solid var(--fpl);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.5);overflow:hidden}
+.fp[hidden]{display:none}
+.fp.l{left:12px;width:290px}.fp.r{right:12px;width:clamp(350px,30vw,440px)}
+.fph{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--fpl);flex:none}.fph .ic{color:var(--acc2)}.fph b{flex:1;color:#fff;font-size:15px}
+.fpx{display:grid;place-items:center;width:36px;height:36px;margin:-6px -6px -6px 0;border:0;border-radius:8px;background:none;color:#c9d1d9;cursor:pointer;font-size:20px}.fpx:hover{background:#262d34}
+.fpb{overflow:auto;padding:10px 14px 14px;scrollbar-width:thin;scrollbar-color:#3c4650 transparent}
+.leaflet-bar a,.leaflet-bar a:hover{background:#1d2227!important;color:#eef1f4!important;border-color:var(--fpl)!important}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip,.leaflet-tooltip{background:#1d2227!important;color:var(--ink)!important;border:1px solid var(--fpl)}
+.leaflet-tooltip{box-shadow:0 6px 18px rgba(0,0,0,.45)!important;white-space:normal;max-width:300px}
+.leaflet-popup-content{margin:11px 13px;font-size:13.5px;line-height:1.45}.leaflet-popup-content h3{margin:0 0 4px;font-size:15px}
+.leaflet-control-attribution{background:rgba(16,19,22,.8)!important;color:#8b96a1!important}.leaflet-control-attribution a{color:#b9c3cc!important}
+.lab{font-size:11.5px;font-weight:600;color:#9aa5af;text-shadow:0 0 3px #0f1418,0 0 2px #0f1418;white-space:nowrap;pointer-events:none}.lab.big{font-size:13px;color:#dfe5ea}
+@media(max-width:860px){.wrap{display:flex;flex-direction:column}.fp{position:static;width:auto!important;max-height:none;border-radius:0;box-shadow:none}#pViaje{order:1}#map{order:2;height:62vh;min-height:420px}#pCapas{order:3}#pInc{order:4}}
+</style>
+<div class="wrap" id="wrap">
+ <div id="map" role="region" aria-label="Mapa de carreteras y riesgo"></div>
+
+<style>
+.chk{display:flex;align-items:center;gap:10px;min-height:38px;cursor:pointer;font-size:14px}
+.chk input{width:19px;height:19px;accent-color:var(--acc)}
+.chk em{margin-left:auto;font-style:normal;color:var(--mute);font-size:12.5px;font-variant-numeric:tabular-nums}
+.sw{width:22px;height:5px;border-radius:3px;flex:none}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;border:1px solid #0006}
+.bsw{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111519;border:1px solid var(--fpl);border-radius:9px;padding:4px;margin:4px 0 8px}
+.bsw button{min-height:36px;border:0;border-radius:6px;background:none;color:#c9d1d9;font-size:13px;font-weight:600;cursor:pointer}.bsw button[aria-pressed=true]{background:var(--acc);color:#fff}
+.ramp{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin-top:6px}.ramp i{height:8px;border-radius:2px}
+.rlab{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mute)}
+.grp{font-size:12px;font-weight:800;color:var(--acc2);margin:12px 0 2px;text-transform:uppercase;letter-spacing:.04em}
+.dsel{width:100%;min-height:40px;border-radius:8px;border:1px solid var(--fpl);background:#111519;padding:4px 8px;margin:4px 0}
+</style>
+ <aside class="fp l" id="pCapas" aria-label="Capas">
+  <div class="fph"><svg class="ic" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></svg><b>Capas</b><button class="fpx" type="button" data-x="pCapas" aria-label="Cerrar capas">×</button></div>
+  <div class="fpb">
+   <div class="grp" style="margin-top:2px">Mapa de fondo</div>
+   <div class="bsw" id="bsw"><button type="button" data-b="vec" aria-pressed="true">Vectorial</button><button type="button" data-b="ign" aria-pressed="false">IGN</button><button type="button" data-b="sat" aria-pressed="false">Satélite</button></div>
+   <p class="hint" id="bhint"></p>
+   <div class="grp">Siniestralidad DGT</div>
+   <label class="chk"><input type="checkbox" id="cRed" checked><span class="sw" style="background:linear-gradient(90deg,#2f9e6a,#e0b52b,#d7301f)"></span>Carreteras por accidentes</label>
+   <div class="ramp" id="ramp"></div><div class="rlab"><span>menos</span><span>accidentes con víctimas / km·año</span><span>más</span></div>
+   <label class="chk"><input type="checkbox" id="cNeg"><span class="dot" style="background:#ff3b30"></span>Puntos negros (≥ 6 acc. en 1 km)<em id="nNeg"></em></label>
+   <div class="grp">Tiempo real</div>
+   <label class="chk"><input type="checkbox" id="cInc" checked><span class="dot" style="background:#ffcc00"></span>Incidencias DGT<em id="nInc"></em></label>
+   <label class="chk"><input type="checkbox" id="cAv" checked><span class="dot" style="background:#ff8a00"></span>Avisos AEMET<em id="nAv"></em></label>
+   <div class="grp">Meteorología</div>
+   <label class="chk"><input type="checkbox" id="cMet"><span class="dot" style="background:#59a5ff"></span>Previsión en el mapa</label>
+   <select class="dsel" id="metDia" aria-label="Día y hora de la previsión en el mapa"></select>
+   <p class="hint">Previsión a 14 días cada 6 horas. Pasa el ratón por un cuadro para ver el detalle.</p>
+  </div>
+ </aside>
+
+<style>
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fl label{display:block;font-size:12.5px;font-weight:700;color:var(--mute);margin:8px 0 3px}
+.in{width:100%;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid var(--fpl);background:#111519;font-size:16px}
+.ac{position:relative}.hits{position:absolute;left:0;right:0;top:100%;z-index:5;list-style:none;margin:2px 0 0;padding:0;background:#1d2227;border:1px solid var(--fpl);border-radius:8px;max-height:240px;overflow:auto;box-shadow:0 8px 20px #0009}
+.hits[hidden]{display:none}.hits button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;min-height:40px;cursor:pointer}.hits button:hover,.hits button.on{background:#2a3138}.hits small{color:var(--mute);margin-left:6px}
+.swap{display:flex;justify-content:flex-end;margin:2px 0 -4px}.swap button{background:none;border:0;color:var(--acc2);cursor:pointer;font-size:13px;padding:4px}
+.calc{width:100%;margin-top:12px}
+.res{margin-top:14px;border-top:1px solid var(--fpl);padding-top:12px}
+.gauge{display:flex;gap:14px;align-items:center}
+.gw{width:104px;height:104px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1%),#2a3138 0);display:grid;place-items:center;flex:none}
+.gw span{width:82px;height:82px;border-radius:50%;background:#161a1f;display:grid;place-content:center;text-align:center}
+.gw b{font-size:30px;line-height:1;font-weight:800}.gw small{font-size:11px;color:var(--mute)}
+.gt h2{margin:0;font-size:20px;line-height:1.15}.gt p{margin:4px 0 0;font-size:13px;color:var(--mute)}
+.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
+.kp div{background:#111519;border:1px solid var(--fpl);border-radius:8px;padding:7px 8px}.kp small{display:block;font-size:11.5px;color:var(--mute)}.kp b{font-size:16px}
+.sec{margin-top:14px}.sec h3{font-size:13.5px;margin:0 0 6px;color:#fff;display:flex;align-items:center;gap:8px}.sec h3 em{font-style:normal;color:var(--mute);font-weight:600;font-size:12px;margin-left:auto}
+.hr{display:grid;grid-template-columns:repeat(24,1fr);gap:1px;align-items:end;height:56px}.hr i{border-radius:2px 2px 0 0;min-height:3px;cursor:help}.hr i.cur{outline:2px solid #fff;outline-offset:0}
+.hrl{display:flex;justify-content:space-between;font-size:11px;color:var(--mute)}
+.lst{list-style:none;margin:0;padding:0}.lst li{display:flex;gap:9px;padding:7px 0;border-bottom:1px solid #262d34;font-size:13px;line-height:1.35;cursor:pointer}.lst li:hover{color:var(--acc2)}
+.lst .n{flex:none;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;font-weight:800;font-size:12px;color:#111}
+.lst small{display:block;color:var(--mute);font-size:12px}
+.wxs{display:flex;gap:4px;overflow-x:auto;padding-bottom:4px}.wxs div{flex:none;width:64px;background:#111519;border:1px solid var(--fpl);border-radius:8px;padding:5px;text-align:center;font-size:11.5px}.wxs b{display:block;font-size:12.5px}.wxs svg{width:26px;height:26px}
+.wxs div.w1{border-color:#e0b52b}.wxs div.w2{border-color:#f26d21}.wxs div.w3{border-color:#d7301f}
+.pay{margin-top:16px;background:#111519;border:1px solid var(--acc);border-radius:10px;padding:12px}
+.pay h3{margin:0 0 6px;font-size:15px}.pay ul{margin:0 0 8px;padding-left:18px;font-size:13px;color:#cfd6dc}
+.pchk[hidden]{display:none}.pchk{display:flex;gap:9px;align-items:flex-start;font-size:12.5px;color:var(--mute);cursor:pointer;margin:6px 0}.pchk input{width:19px;height:19px;flex:none;accent-color:var(--acc)}
+.prow{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.prow .btn{flex:1}
+.msg{font-size:12.5px;margin:8px 0 0;color:var(--mute)}.msg.err{color:#ff6b5b}
+.nav3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.nav3 a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;border:1px solid var(--fpl);border-radius:9px;background:#111519;text-decoration:none;color:var(--ink);font-size:12.5px;font-weight:700}.nav3 a:hover{border-color:var(--acc2)}.nav3 svg{width:22px;height:22px}
+.tier{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}.tier label{position:relative;cursor:pointer}.tier input{position:absolute;opacity:0}.tier span{display:block;border:1px solid var(--fpl);border-radius:9px;padding:8px 10px;background:#161a1f;font-size:12.5px;line-height:1.35;min-height:100%}.tier b{display:block;font-size:14px;color:#fff}.tier em{font-style:normal;color:var(--acc2);font-weight:800;font-size:15px}.tier input:checked+span{border-color:var(--acc);background:rgba(242,140,30,.14)}.tier input:focus-visible+span{outline:2px solid var(--acc2)}
+.files{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.warn{background:rgba(242,140,30,.13);border:1px solid rgba(242,140,30,.5);border-radius:8px;padding:7px 10px;font-size:12.5px;margin-top:10px}
+</style>
+ <aside class="fp r" id="pViaje" aria-label="Mi viaje">
+  <div class="fph"><svg class="ic" viewBox="0 0 24 24"><path d="M5 21 9 3M19 21 15 3M12 5v2M12 11v2M12 17v2"/></svg><b>Mi viaje</b><button class="fpx" type="button" data-x="pViaje" aria-label="Cerrar mi viaje">×</button></div>
+  <div class="fpb">
+   <form id="fV" class="fl" autocomplete="off">
+    <label for="iO">Origen</label><div class="ac"><input class="in" id="iO" placeholder="Municipio de salida" aria-autocomplete="list"><ul class="hits" id="hO" hidden></ul></div>
+    <div class="swap"><button type="button" id="bSw" aria-label="Intercambiar origen y destino">⇅ Intercambiar</button></div>
+    <label for="iD">Destino</label><div class="ac"><input class="in" id="iD" placeholder="Municipio de llegada" aria-autocomplete="list"><ul class="hits" id="hD" hidden></ul></div>
+    <div class="f2"><div><label for="iF">Día de salida</label><input class="in" type="date" id="iF"></div><div><label for="iH">Hora</label><input class="in" type="time" id="iH" step="900"></div></div>
+    <button class="btn calc" type="submit" id="bCalc">Calcular riesgo del viaje</button>
+    <p class="hint" id="vHint">Escribe origen y destino. La ruta se calcula sobre todas las carreteras de España: estatales, autonómicas y provinciales.</p>
+   </form>
+   <div id="res"></div>
+  </div>
+ </aside>
+
+<style>
+.ib{font-size:13px}.ib h3{font-size:13px;color:var(--acc2);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 4px}.ib h3:first-child{margin-top:2px}
+.tag{display:inline-block;font-size:11px;font-weight:800;border-radius:4px;padding:1px 6px;color:#111;margin-right:6px}
+.ifl{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0 6px}.ifl button{min-height:32px;border:1px solid var(--fpl);background:#111519;border-radius:999px;padding:2px 10px;font-size:12.5px;cursor:pointer}.ifl button[aria-pressed=true]{border-color:var(--acc);background:rgba(242,140,30,.2)}
+</style>
+ <aside class="fp l" id="pInc" hidden aria-label="Incidencias y avisos" style="width:340px;z-index:1001">
+  <div class="fph"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/></svg><b>Incidencias y avisos</b><button class="fpx" type="button" data-x="pInc" aria-label="Cerrar incidencias">×</button></div>
+  <div class="fpb ib" id="incB"></div>
+ </aside>
+</div>
+
+<style>
+.fu{padding:22px max(4vw,16px) 30px;background:var(--nav);border-top:1px solid #262d34}
+.fu h2{font-size:24px;margin:0 0 4px}.fu .in2{max-width:1240px;margin:0 auto}
+.fug{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-top:14px}
+.fug article{background:#161a1f;border:1px solid #262d34;border-radius:10px;padding:12px 14px;font-size:13.5px}
+.fug h3{font-size:14.5px;margin:0 0 4px}.fug a{color:var(--acc2)}.fug p{margin:4px 0;color:#c4ccd3}
+.md{display:inline-block;font-size:11px;font-weight:800;border-radius:4px;padding:1px 6px;margin-top:4px}.md.a{background:#173b2a;color:#7fe0a8}.md.s{background:#3b2f14;color:#ffcf70}
+.met{font-size:14px;line-height:1.6;max-width:95ch;color:#cfd6dc}.met h3{color:#fff;font-size:16px;margin:18px 0 4px}
+.met table{border-collapse:collapse;font-size:13px;margin:6px 0;width:100%;max-width:760px}.met td,.met th{border-bottom:1px solid #262d34;padding:5px 8px;text-align:left}
+.foot{font-size:12.5px;color:var(--mute);margin-top:18px}
+</style>
+<section class="fu" id="fuentes"><div class="in2">
+ <h2>Fuentes y método</h2>
+ <p class="hint" id="fAct" style="font-size:13px"></p>
+ <div class="fug" id="fug"></div>
+ <details class="met" id="met"><summary style="cursor:pointer;font-weight:700;color:#fff;min-height:40px;display:flex;align-items:center">Cómo se calcula el índice de riesgo</summary>
+  <h3>1. Ruta</h3><p>Ruta más rápida sobre la red de carreteras del Instituto Geográfico Nacional (Redes de Transporte, 2026): estatales, autonómicas y provinciales catalogadas, unos 188.000 km de calzada con sus puntos kilométricos. Velocidades medias por tipo de vía: autopista de peaje 110 km/h, autovía 105, multicarril 90, convencional principal 80, de segundo orden 70 y de tercer orden 60. El tramo desde el centro del municipio hasta la carretera más cercana se estima en línea recta a 50 km/h.</p>
+  <h3>2. Siniestralidad de cada kilómetro</h3><p>Los accidentes con víctimas de la DGT de los años <span id="mAn"></span> se sitúan en su carretera y punto kilométrico; el <span id="mCob"></span> de los accidentes interurbanos cae en carreteras de la red. Para cada kilómetro de la ruta se calcula su densidad de accidentes (accidentes / km·año) y se compara con la media de su tipo de vía en toda España. También se calcula su gravedad: fallecidos y heridos hospitalizados a 30 días por accidente, comparados con la media de su tipo de vía.</p>
+  <table id="mRef"></table>
+  <h3>3. Momento del viaje</h3><p>A cada kilómetro se le asigna la hora real de paso según la hora de salida. Los datos de la DGT muestran que la gravedad de los accidentes cambia con la hora y el día. De madrugada, cada accidente produce hasta un 60 % más de víctimas graves que la media; en sábado y domingo, un 25‑35 % más. Esos factores multiplican el riesgo de cada tramo.</p>
+  <h3>4. Meteorología, avisos e incidencias</h3><p>En cada tramo se aplica la previsión de su hora de paso (Open‑Meteo, cada 6 horas): lluvia ×1,3 a ×2,0, nieve ×2,2 a ×2,8, niebla o visibilidad menor de 1 km ×1,7 a ×2,2, rachas fuertes ×1,2 a ×1,5 y riesgo de hielo ×1,3. Son factores tomados de la literatura de seguridad vial. Los avisos vigentes de AEMET en las provincias que se cruzan suman ×1,2 (amarillo), ×1,6 (naranja) o ×2,5 (rojo). Las incidencias activas de la DGT en la ruta se señalan, y los cortes de carretera se marcan como zonas a evitar.</p>
+  <h3>5. Índice 0‑100</h3><p>R es la media ponderada por longitud de (densidad relativa × gravedad relativa × factor horario × factor meteorológico × factor de aviso). R = 1 equivale a recorrer una vía con la siniestralidad media de su tipo, en un día laborable a media tarde y con buen tiempo. Índice = 100 × (1 − e<sup>−R/1,9</sup>). Bajo &lt; 25, Moderado 25‑45, Elevado 45‑65, Alto 65‑80 y Muy alto &gt; 80.</p>
+  <p class="warn">Limitaciones de esta versión: todavía no se usa la IMD de los aforos, así que la densidad de accidentes también refleja cuánto tráfico hay en cada vía. Las vías locales sin catalogar y las calles no están en la red de rutas. El índice es orientativo, no predice accidentes y no sustituye a la información oficial de la DGT y de AEMET.</p>
+ </details>
+ <p class="foot">TravelSafe · iAcere. Datos: DGT (microdatos de accidentes con víctimas y Punto de Acceso Nacional), Instituto Geográfico Nacional (Redes de Transporte, CC BY 4.0), AEMET vía MeteoAlarm, Open‑Meteo (CC BY 4.0), Natural Earth.</p>
+</div></section>
+
+<style>
+.load{position:fixed;inset:64px 0 0 0;display:grid;place-items:center;background:#0d1013;z-index:2500;font-size:15px;color:var(--mute)}.load[hidden]{display:none}
+.load b{display:block;color:#fff;font-size:20px;margin-bottom:6px;text-align:center}
+</style>
+<div class="load" id="load"><div><b>TravelSafe</b><span id="loadT">Cargando datos de la DGT y del Ministerio…</span></div></div>
+
+<script>window.APP_CONFIG={modo:'publica'}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+{
+const CFG=window.APP_CONFIG,PUB=true;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(n,d=0)=>Number(n).toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
+const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const DSEM=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'],DS=['dom','lun','mar','mié','jue','vie','sáb'];
+const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+let D={},map,G,MUN=[],lay={},route=null,baseL={};
+
+/* ---------- carga ---------- */
+const FILES=['red','tramos','factores','incidencias','avisos','meteo','municipios','base','cartografia'];
+let done=0;
+const VIVO={incidencias:1,avisos:1,meteo:1},VER=Math.floor(Date.now()/3e5);
+Promise.all(FILES.map(f=>fetch(f+'.json'+(VIVO[f]?'?v='+VER:'')).then(r=>{if(!r.ok)throw new Error(f);return r.json()}).then(j=>{done++;$('loadT').textContent=`Cargando datos… ${done} de ${FILES.length}`;D[f]=j})))
+.then(init).catch(e=>{$('loadT').textContent='No se han podido cargar los datos ('+e.message+'). Recarga la página.'});
+
+function init(){
+ MUN=D.municipios.m.map(m=>({n:m[0],p:m[1],la:m[2],lo:m[3],k:norm(m[0])}));
+ buildGraph();mkMap();capas();incPanel();fuentes();formInit();
+ $('load').hidden=true;
+ if(PUB){document.querySelector('#bsw [data-b=ign]').click();$('met').hidden=true}
+}
+
+/* ---------- red y grafo ---------- */
+const SPD=[110,105,90,80,70,60];
+function hav(a,b,c,d){const R=6371,dl=(c-a)*Math.PI/180,dn=(d-b)*Math.PI/180,x=Math.sin(dl/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function buildGraph(){
+ const NM=D.red.nombres;const R=D.red.r.map(([ci,k,d,pk])=>{const s=[];let la=0,lo=0;for(let i=0;i<d.length;i+=2){la+=d[i];lo+=d[i+1];const p=pk?pk[i/2]:-1;s.push([la/1e4,lo/1e4,p>=0?p/10:null])}return{c:NM[ci],k,s}});D.red.r=R;
+ let n=0;const off=[];R.forEach(r=>{off.push(n);n+=r.s.length});
+ const la=new Float64Array(n),lo=new Float64Array(n),pk=new Float64Array(n),rd=new Int32Array(n);
+ R.forEach((r,ri)=>r.s.forEach((p,vi)=>{const i=off[ri]+vi;la[i]=p[0];lo[i]=p[1];pk[i]=p[2]??NaN;rd[i]=ri}));
+ const adj=Array.from({length:n},()=>[]);
+ const add=(a,b,w)=>{adj[a].push(b,w);adj[b].push(a,w)};
+ R.forEach((r,ri)=>{for(let v=1;v<r.s.length;v++){const a=off[ri]+v-1,b=a+1,d=hav(la[a],lo[a],la[b],lo[b]);add(a,b,d/SPD[r.k]*60)}});
+ D.red.cx.forEach(([a,b,c,d])=>{const i=off[a]+b,j=off[c]+d;add(i,j,hav(la[i],lo[i],la[j],lo[j])+.15)});
+ // componente principal
+ const comp=new Int32Array(n).fill(-1);let best=0,bc=0,cid=0;
+ for(let s=0;s<n;s++){if(comp[s]>=0)continue;let st=[s],k=0;comp[s]=cid;while(st.length){const x=st.pop();k++;const A=adj[x];for(let q=0;q<A.length;q+=2){if(comp[A[q]]<0){comp[A[q]]=cid;st.push(A[q])}}}if(k>bc){bc=k;best=cid}cid++}
+ const grid=new Map();for(let i=0;i<n;i++){if(comp[i]!==best)continue;const k=Math.round(la[i]*10)+'_'+Math.round(lo[i]*10);(grid.get(k)||grid.set(k,[]).get(k)).push(i)}
+ const byName=new Map();R.forEach((r,i)=>{(byName.get(r.c)||byName.set(r.c,[]).get(r.c)).push(i)});
+ G={n,la,lo,pk,rd,adj,off,grid,R,byName};
+ // accidentes por carretera y km
+ G.T=new Map(Object.entries(D.tramos.t).map(([c,v])=>[c,new Map(v.map(x=>[x[0],x]))]));
+ G.NY=D.tramos.anios.length;
+}
+function nearest(la0,lo0){let best=-1,bd=1e9,hit=-1;const cx=Math.round(la0*10),cy=Math.round(lo0*10);
+ for(let r=0;r<=15;r++){for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;const L=G.grid.get((cx+dx)+'_'+(cy+dy));if(!L)continue;for(const i of L){const d=hav(la0,lo0,G.la[i],G.lo[i]);if(d<bd){bd=d;best=i}}}
+  if(best>=0&&hit<0)hit=r;if(hit>=0&&r>=hit+1)break}
+ return[best,bd]}
+function dijkstra(s,t){
+ const dist=new Float64Array(G.n).fill(Infinity),prev=new Int32Array(G.n).fill(-1);dist[s]=0;
+ const H=[[0,s]];const push=x=>{H.push(x);let i=H.length-1;while(i>0){const p=(i-1)>>1;if(H[p][0]<=H[i][0])break;[H[p],H[i]]=[H[i],H[p]];i=p}};
+ const pop=()=>{const top=H[0],last=H.pop();if(H.length){H[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<H.length&&H[l][0]<H[m][0])m=l;if(r<H.length&&H[r][0]<H[m][0])m=r;if(m===i)break;[H[m],H[i]]=[H[i],H[m]];i=m}}return top};
+ while(H.length){const [d,u]=pop();if(u===t)break;if(d>dist[u])continue;const A=G.adj[u];for(let q=0;q<A.length;q+=2){const v=A[q],nd=d+A[q+1];if(nd<dist[v]){dist[v]=nd;prev[v]=u;push([nd,v])}}}
+ if(!isFinite(dist[t]))return null;const P=[];for(let x=t;x>=0;x=prev[x])P.push(x);return P.reverse()}
+
+/* ---------- meteorología (malla de 6 h) ---------- */
+const B62='0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ',dc=c=>B62.indexOf(c);
+const WXN=['Despejado','Nubes','Niebla','Lluvia','Nieve','Tormenta'];
+function wxAt(la0,lo0,t){const M=D.meteo;const s=Math.floor((t-new Date(M.t0))/216e5);if(s<0||s>=M.g[0][2].length/7)return null;
+ let b=null,bd=1e9;for(const g of M.g){const d=(g[0]-la0)**2+((g[1]-lo0)*Math.cos(la0*Math.PI/180))**2;if(d<bd){bd=d;b=g}}
+ const x=b[2].substr(s*7,7);return{p:dc(x[0])/2,sn:dc(x[1])/2,g:dc(x[2])*3,v:dc(x[3]),tn:dc(x[4])-15,tx:dc(x[5])-15,w:dc(x[6])}}
+function wxFac(w){if(!w)return[1,''];let f=1,why=[];
+ if(w.sn>2){f*=2.8;why.push('nieve')}else if(w.sn>0){f*=2.2;why.push('nieve')}
+ else if(w.p>15){f*=2;why.push('lluvia fuerte')}else if(w.p>5){f*=1.6;why.push('lluvia')}else if(w.p>.5){f*=1.3;why.push('lluvia débil')}
+ if(w.v<.2){f*=2.2;why.push('niebla densa')}else if(w.v<1||w.w===2){f*=1.7;why.push('niebla')}
+ if(w.g>80){f*=1.5;why.push('rachas > 80 km/h')}else if(w.g>60){f*=1.2;why.push('rachas fuertes')}
+ if(w.tn<=1&&(w.p>0||w.sn>0)){f*=1.3;why.push('riesgo de hielo')}
+ return[Math.min(f,4),why.join(', ')]}
+function wxIcon(w){const c=['#ffd25a','#aab6c2','#c9d1d9','#59a5ff','#e8f1ff','#b78cff'][w];
+ return `<svg viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round">${[
+ '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>',
+ '<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>',
+ '<path d="M4 9h16M3 13h18M5 17h14"/>',
+ '<path d="M7 14h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 14zM8 17l-1 3M12 17l-1 3M16 17l-1 3"/>',
+ '<path d="M7 14h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 14z"/><path d="M8 18h.01M12 19h.01M16 18h.01M10 21h.01M14 21h.01"/>',
+ '<path d="M7 13h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 13zM12 14l-2 4h3l-2 4"/>'][w]}</svg>`}
+function wxDays(la0,lo0){const M=D.meteo,t0=new Date(M.t0),N=M.g[0][2].length/7,out=[];
+ for(let d=0;d<N/4;d++){const S=[0,1,2,3].map(k=>wxAt(la0,lo0,new Date(+t0+(d*4+k)*216e5+1e3))).filter(Boolean);if(!S.length)continue;
+  out.push({f:new Date(+t0+d*864e5),tx:Math.max(...S.map(s=>s.tx)),tn:Math.min(...S.map(s=>s.tn)),p:S.reduce((a,s)=>a+s.p,0),sn:S.reduce((a,s)=>a+s.sn,0),g:Math.max(...S.map(s=>s.g)),w:Math.max(...S.map(s=>s.w)),f2:Math.max(...S.map(s=>wxFac(s)[0]))})}
+ return out}
+
+/* ---------- mapa ---------- */
+const RC=['#2f9e6a','#9cc43a','#e0b52b','#f26d21','#d7301f'];
+const rcls=x=>x<.15?0:x<.4?1:x<.8?2:x<1.6?3:4;
+function mkMap(){
+ map=L.map('map',{preferCanvas:true,zoomControl:true,minZoom:5,maxZoom:15,attributionControl:true}).fitBounds([[35.9,-9.4],[43.8,3.4]]);
+ const cv=L.canvas({padding:.5});
+ map.createPane('base').style.zIndex=200;map.createPane('red').style.zIndex=410;map.createPane('ruta').style.zIndex=450;map.createPane('pts').style.zIndex=620;
+ const B=D.base,C=D.cartografia;
+ baseL.vec=L.layerGroup([
+  L.geoJSON({type:'FeatureCollection',features:B.world.concat(B.nb).map(x=>({type:'Feature',geometry:x.g}))},{pane:'base',renderer:cv,style:{color:'#2a3138',weight:.6,fillColor:'#1a1f24',fillOpacity:1},interactive:false}),
+  L.geoJSON({type:'FeatureCollection',features:B.ccaa.map(x=>({type:'Feature',geometry:x.g}))},{pane:'base',renderer:cv,style:{color:'#3a434c',weight:.9,fillColor:'#20262c',fillOpacity:1},interactive:false}),
+  L.geoJSON({type:'FeatureCollection',features:B.prov.map(x=>({type:'Feature',geometry:x.g}))},{pane:'base',renderer:cv,style:{color:'#2f363d',weight:.5,dashArray:'3 3'},interactive:false}),
+  L.geoJSON({type:'FeatureCollection',features:C.urb.map(g=>({type:'Feature',geometry:g}))},{pane:'base',renderer:cv,style:{stroke:false,fillColor:'#2c333a',fillOpacity:1},interactive:false}),
+  L.geoJSON({type:'FeatureCollection',features:C.lagos.map(g=>({type:'Feature',geometry:g}))},{pane:'base',renderer:cv,style:{stroke:false,fillColor:'#12202a',fillOpacity:1},interactive:false})
+ ]).addTo(map);
+ const pobs=L.layerGroup(C.pob.filter(p=>p[1]>35.5&&p[1]<44&&p[2]>-9.6&&p[2]<4.5).map(p=>L.marker([p[1],p[2]],{interactive:false,pane:'pts',icon:L.divIcon({className:'',html:`<span class="lab${p[4]<=2?' big':''}">${esc(p[0])}</span>`,iconSize:[0,0]})})));
+ const showP=()=>map.getZoom()>=6?pobs.addTo(map):pobs.remove();map.on('zoomend',showP);showP();
+ baseL.ign=L.tileLayer('https://www.ign.es/wmts/ign-base?service=WMTS&request=GetTile&version=1.0.0&Format=image/jpeg&layer=IGNBaseTodo&style=default&tilematrixset=GoogleMapsCompatible&TileMatrix={z}&TileRow={y}&TileCol={x}',{maxZoom:17,attribution:'CC BY 4.0 scne.es',pane:'base'});
+ baseL.sat=L.tileLayer('https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{-y}.jpeg',{maxZoom:19,attribution:'PNOA CC BY 4.0 scne.es',pane:'base'});
+ map.attributionControl.setPrefix(false).addAttribution('DGT · IGN · AEMET · Open‑Meteo · Natural Earth');
+ // red por siniestralidad
+ const ref=D.factores.ref.acc_km_anio;lay.red=L.layerGroup();const red2=L.layerGroup();let neg=[];
+ G.R.forEach(r=>{const T=G.T.get(r.c);let cur=null,cc=-1;
+  for(let v=1;v<r.s.length;v++){const a=r.s[v-1],b=r.s[v];let x=0;
+   if(T&&a[2]!=null&&b[2]!=null){const k0=Math.floor(Math.min(a[2],b[2])),k1=Math.floor(Math.max(a[2],b[2]));let n=0,c=0;for(let k=k0;k<=k1;k++){const t=T.get(k);if(t)n+=t[1];c++}x=n/c/G.NY}
+   const cl=rcls(x);if(cl!==cc){if(cur)(r.k<=3?lay.red:red2).addLayer(cur);cur=L.polyline([[a[0],a[1]]],{pane:'red',renderer:cv,color:RC[cl],weight:r.k<=1?3:r.k<=3?2:1.2,opacity:.9,interactive:false});cc=cl}
+   cur.addLatLng([b[0],b[1]])}
+  if(cur)(r.k<=3?lay.red:red2).addLayer(cur)});
+ for(const [c,T] of G.T)if(G.byName.has(c))for(const t of T.values())if(t[1]>=6)neg.push([c,t]);
+ lay.red.addLayer(red2);lay.red2=red2;const zr=()=>{if(map.getZoom()>=8){if(!lay.red.hasLayer(red2))lay.red.addLayer(red2)}else lay.red.removeLayer(red2)};map.on('zoomend',zr);zr();lay.red.addTo(map);
+ // puntos negros (posición por PK)
+ const seen=new Set();lay.neg=L.layerGroup();
+ neg.forEach(([c,t])=>{const key=c+t[0];if(seen.has(key))return;seen.add(key);const p=pkPos(c,t[0]+.5);if(!p)return;
+  L.circleMarker(p,{pane:'pts',radius:4+Math.min(8,t[1]/3),color:'#fff',weight:1,fillColor:'#ff3b30',fillOpacity:.9}).bindPopup(popKm(c,t)).addTo(lay.neg)});
+ $('nNeg').textContent=fmt(seen.size);
+ lay.inc=incLayer();lay.inc.addTo(map);lay.av=avLayer();lay.av.addTo(map);lay.met=L.layerGroup();
+ map.on('click',()=>{document.querySelectorAll('.hits').forEach(h=>h.hidden=true)});
+}
+function pkPos(c,km){for(const ri of G.byName.get(c)||[]){const r=G.R[ri];const s=r.s;for(let v=1;v<s.length;v++){const a=s[v-1][2],b=s[v][2];if(a==null||b==null)continue;if((km-a)*(km-b)<=0&&a!==b){const f=(km-a)/(b-a);return[s[v-1][0]+f*(s[v][0]-s[v-1][0]),s[v-1][1]+f*(s[v][1]-s[v-1][1])]}}}return null}
+function popKm(c,t){return `<h3>${esc(c)} · km ${t[0]}</h3>${fmt(t[1])} accidentes con víctimas en ${G.NY} años<br>${t[2]} fallecidos · ${t[3]} heridos hospitalizados<br>De noche: ${Math.round(100*t[4]/t[1])} % · Firme mojado: ${Math.round(100*t[5]/t[1])} %<br>Tipo más frecuente: ${esc(t[7])}`}
+
+/* incidencias DGT */
+const ICOL={'restricción':'#ffcc00','obras':'#ffcc00','retención':'#ff6b5b','accidente':'#ff3b30','obstáculo':'#ff8a00','vehículo detenido':'#ff8a00','meteorología':'#59a5ff','estado de la vía':'#59a5ff','limitación de velocidad':'#c9d1d9','aviso':'#c9d1d9','incidencia':'#e0b52b'};
+const DET={roadClosed:'carretera cortada',narrowLanes:'carriles estrechados',laneClosures:'carril cortado',doNotUseSpecifiedLanesOrCarriageways:'carril o calzada cortados',carriagewayClosures:'calzada cortada',roadworks:'obras',singleAlternateLineTraffic:'paso alternativo',heavy:'densa',stationaryTraffic:'tráfico detenido',queuingTraffic:'retención',slowTraffic:'tráfico lento',snowOnTheRoad:'nieve en la calzada',ice:'hielo',fog:'niebla',flooding:'inundación',accident:'accidente',vehicleOnWrongCarriageway:'vehículo en sentido contrario',brokenDownVehicle:'vehículo averiado',obstructionOnTheRoad:'obstáculo en la vía',animalsOnTheRoad:'animales en la vía',maintenanceWork:'mantenimiento',roadMaintenance:'mantenimiento',other:'otra'};
+const incTxt=i=>DET[i.d]||DET[i.c]||i.d||i.t;
+const isCut=i=>/roadClosed|carriagewayClosures/.test(i.d);
+function incLayer(){const g=L.layerGroup();D.incidencias.inc.forEach(i=>{const c=isCut(i)?'#ff3b30':ICOL[i.t]||'#e0b52b';
+ L.circleMarker(i.p[0],{pane:'pts',radius:isCut(i)?5.5:3.2,color:'#111',weight:.8,fillColor:c,fillOpacity:.95}).bindPopup(`<h3>${esc(i.r)}${i.k?' · km '+fmt(i.k[0],1)+(i.k[1]!==i.k[0]?'–'+fmt(i.k[1],1):''):''}</h3>${esc(i.t)}: ${esc(incTxt(i))}<br>${esc(i.m)}${i.pr?' ('+esc(i.pr)+')':''}<br><small>Desde ${esc(i.i.replace('T',' '))} · DGT</small>`).addTo(g)});
+ $('nInc').textContent=fmt(D.incidencias.inc.length);return g}
+/* avisos AEMET: marcador en el centro de la provincia */
+const AVC={amarillo:'#ffd400',naranja:'#ff8a00',rojo:'#ff2d20'};
+let PCEN=null;function pcen(){if(PCEN)return PCEN;const S={};MUN.forEach(m=>{(S[m.p]=S[m.p]||[0,0,0]);S[m.p][0]+=m.la;S[m.p][1]+=m.lo;S[m.p][2]++});PCEN={};for(const p in S)PCEN[p]=[S[p][0]/S[p][2],S[p][1]/S[p][2]];return PCEN}
+function avLayer(){const g=L.layerGroup(),by={};D.avisos.av.forEach(a=>{if(a.p==null)return;(by[a.p]=by[a.p]||[]).push(a)});
+ Object.entries(by).forEach(([p,A])=>{const c=pcen()[p];if(!c)return;const lv=A.some(a=>a.n==='rojo')?'rojo':A.some(a=>a.n==='naranja')?'naranja':'amarillo';
+  L.marker(c,{pane:'pts',icon:L.divIcon({className:'',iconSize:[26,24],iconAnchor:[13,12],html:`<svg width="26" height="24" viewBox="0 0 26 24"><path d="M13 1 25 23H1z" fill="${AVC[lv]}" stroke="#111" stroke-width="1.2"/><path d="M13 9v6M13 18v1" stroke="#111" stroke-width="2.2" stroke-linecap="round"/></svg>`})})
+  .bindPopup(`<h3>Avisos AEMET · ${esc(D.municipios.prov[p])}</h3>`+A.map(a=>`<div style="margin:4px 0"><span class="tag" style="background:${AVC[a.n]}">${a.n}</span>${esc(a.e)} · ${esc(a.z)}<br><small>${fh(a.on)} → ${fh(a.ex)}</small></div>`).join('')).addTo(g)});
+ $('nAv').textContent=fmt(D.avisos.av.length);return g}
+const fh=s=>{const d=new Date(s);return isNaN(d)?'':`${DS[d.getDay()]} ${d.getDate()} ${MES[d.getMonth()]} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+
+/* ---------- capas ---------- */
+function capas(){
+ $('ramp').innerHTML=RC.map(c=>`<i style="background:${c}"></i>`).join('');
+ const tog=(id,l)=>{$(id).onchange=e=>e.target.checked?l().addTo(map):l().remove()};
+ tog('cRed',()=>lay.red);tog('cNeg',()=>lay.neg);tog('cInc',()=>lay.inc);tog('cAv',()=>lay.av);
+ const M=D.meteo,t0=new Date(M.t0),N=M.g[0][2].length/7;
+ $('metDia').innerHTML=Array.from({length:N},(_,s)=>{const d=new Date(+t0+s*216e5);return `<option value="${s}">${DS[d.getDay()]} ${d.getDate()} ${MES[d.getMonth()]} · ${pad(d.getHours())}–${pad((d.getHours()+6)%24)} h</option>`}).join('');
+ const now=Math.max(0,Math.floor((Date.now()-t0)/216e5));$('metDia').value=Math.min(N-1,now);
+ const drawMet=()=>{lay.met.clearLayers();const s=+$('metDia').value;M.g.forEach(g=>{const x=g[2].substr(s*7,7),w={p:dc(x[0])/2,sn:dc(x[1])/2,g:dc(x[2])*3,v:dc(x[3]),tn:dc(x[4])-15,tx:dc(x[5])-15,w:dc(x[6])};const f=wxFac(w)[0];
+  L.marker([g[0],g[1]],{pane:'pts',icon:L.divIcon({className:'',iconSize:[30,30],html:`<div style="width:30px;height:30px;border-radius:7px;background:${f>=2?'rgba(215,48,31,.55)':f>=1.5?'rgba(242,109,33,.5)':f>1?'rgba(224,181,43,.4)':'rgba(30,36,42,.6)'};display:grid;place-items:center">${wxIcon(w.w).replace('<svg','<svg width="22" height="22"')}</div>`})})
+  .bindTooltip(`<b>${WXN[w.w]}</b><br>${w.tn}° / ${w.tx}° · lluvia ${fmt(w.p,1)} mm${w.sn?' · nieve '+fmt(w.sn,1)+' cm':''}<br>rachas ${w.g} km/h · visibilidad ${w.v>=30?'> 30':w.v} km${f>1?'<br><b>Factor de riesgo ×'+fmt(f,1)+'</b>':''}`).addTo(lay.met)})};
+ $('metDia').onchange=()=>{if($('cMet').checked)drawMet()};$('cMet').onchange=e=>{if(e.target.checked){drawMet();lay.met.addTo(map)}else lay.met.remove()};
+ const inSandbox=/claude|claudeusercontent/.test(location.hostname);
+ document.querySelectorAll('#bsw button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#bsw button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  ['vec','ign','sat'].forEach(k=>baseL[k].remove());baseL[b.dataset.b].addTo(map);if(b.dataset.b!=='vec')baseL.vec.remove();
+  $('bhint').textContent=b.dataset.b!=='vec'&&inSandbox?'El mapa del IGN y la ortofoto PNOA se ven en la web publicada; en esta vista previa de Claude no se pueden cargar mapas externos.':''});
+ document.querySelectorAll('.nb[data-p]').forEach(b=>b.onclick=()=>{const p=$(b.dataset.p),o=p.hidden;p.hidden=!o;b.setAttribute('aria-pressed',o);if(b.dataset.p==='pInc'&&o){$('pCapas').hidden=true;document.querySelector('.nb[data-p=pCapas]').setAttribute('aria-pressed',false)}});
+ document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{$(b.dataset.x).hidden=true;document.querySelector(`.nb[data-p=${b.dataset.x}]`).setAttribute('aria-pressed',false)});
+ document.querySelector('.nb[data-go]').onclick=()=>{$('fuentes').scrollIntoView({behavior:'smooth'});$('met').open=true};
+}
+function incPanel(){
+ const I=D.incidencias.inc,cut=I.filter(isCut),A=D.avisos.av;let f='todas';
+ const draw=()=>{const L2=(f==='cortes'?cut:f==='ruta'&&route?route.inc:I).slice(0,150);
+  $('incB').innerHTML=`<h3>Avisos AEMET vigentes · ${A.length}</h3>`+(A.length?`<ul class="lst">${A.slice().sort((a,b)=>'rojo naranja amarillo'.indexOf(a.n)-'rojo naranja amarillo'.indexOf(b.n)).map(a=>`<li data-p="${a.p}"><span class="n" style="background:${AVC[a.n]}">!</span><span>${esc(a.e)} · ${esc(a.z)}<small>${esc(D.municipios.prov[a.p]||'')} · ${fh(a.on)} → ${fh(a.ex)}</small></span></li>`).join('')}</ul>`:'<p class="hint">No hay avisos activos.</p>')+
+  `<h3>Incidencias DGT activas · ${fmt(I.length)}</h3><div class="ifl"><button type="button" data-f="todas" aria-pressed="${f==='todas'}">Todas</button><button type="button" data-f="cortes" aria-pressed="${f==='cortes'}">Cortes · ${cut.length}</button>${route?`<button type="button" data-f="ruta" aria-pressed="${f==='ruta'}">En mi ruta · ${route.inc.length}</button>`:''}</div>
+  <ul class="lst">${L2.map((i,k)=>`<li data-i="${I.indexOf(i)}"><span class="n" style="background:${isCut(i)?'#ff3b30':ICOL[i.t]||'#e0b52b'}">${esc(i.t[0].toUpperCase())}</span><span>${esc(i.r)}${i.k?' km '+fmt(i.k[0],1):''} · ${esc(incTxt(i))}<small>${esc(i.m)} (${esc(i.pr)})</small></span></li>`).join('')}</ul>${L2.length>=150?'<p class="hint">Se muestran las 150 primeras; todas están en el mapa.</p>':''}<p class="hint">Actualizado: ${fh(D.incidencias.pub)} · Punto de Acceso Nacional de la DGT.</p>`;
+  $('incB').querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{f=b.dataset.f;draw()});
+  $('incB').querySelectorAll('li[data-i]').forEach(li=>li.onclick=()=>{const i=I[+li.dataset.i];map.setView(i.p[0],12)});
+  $('incB').querySelectorAll('li[data-p]').forEach(li=>li.onclick=()=>{const c=pcen()[li.dataset.p];if(c)map.setView(c,8)})};
+ draw();incPanel.draw=draw}
+
+/* ---------- formulario ---------- */
+function ac(inp,list,set){let H=[],on=-1;
+ const show=()=>{const q=norm(inp.value.trim());if(q.length<2){list.hidden=true;return}
+  H=MUN.filter(m=>m.k===q).concat(MUN.filter(m=>m.k!==q&&m.k.startsWith(q)).sort((a,b)=>a.k.length-b.k.length),MUN.filter(m=>!m.k.startsWith(q)&&m.k.includes(q))).slice(0,12);on=-1;
+  list.innerHTML=H.map((m,i)=>`<li><button type="button" data-i="${i}">${esc(m.n)}<small>${esc(D.municipios.prov[m.p])}</small></button></li>`).join('')||'<li class="hint" style="padding:8px 10px">Sin resultados</li>';list.hidden=false;
+  list.querySelectorAll('button').forEach(b=>b.onclick=()=>{pick(H[+b.dataset.i])})};
+ const pick=m=>{set(m);inp.value=m.n+' ('+D.municipios.prov[m.p]+')';list.hidden=true};
+ inp.addEventListener('input',()=>{set(null);show()});inp.addEventListener('focus',show);
+ inp.addEventListener('keydown',e=>{const B=list.querySelectorAll('button');if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();on=(on+(e.key==='ArrowDown'?1:-1)+B.length)%B.length;B.forEach((b,i)=>b.classList.toggle('on',i===on))}else if(e.key==='Enter'&&!list.hidden&&H.length){e.preventDefault();pick(H[Math.max(on,0)])}else if(e.key==='Escape')list.hidden=true});
+ return pick}
+let O=null,Dd=null;
+function formInit(){
+ const pO=ac($('iO'),$('hO'),m=>O=m),pD=ac($('iD'),$('hD'),m=>Dd=m);
+ const t=new Date(),mx=new Date(D.meteo.t0);mx.setDate(mx.getDate()+13);
+ $('iF').min=ymd(t);$('iF').max=ymd(mx);$('iF').value=ymd(t);$('iH').value=pad(Math.min(23,t.getHours()+1))+':00';
+ $('bSw').onclick=()=>{const a=O;O=Dd;Dd=a;const vo=$('iO').value;$('iO').value=$('iD').value;$('iD').value=vo};
+ const ls=LS.get('ts_viaje',null);if(ls){const fo=MUN.find(m=>m.n===ls.o&&m.p===ls.op),fd=MUN.find(m=>m.n===ls.d&&m.p===ls.dp);if(fo)pO(fo);if(fd)pD(fd);if(ls.f>=$('iF').min&&ls.f<=$('iF').max)$('iF').value=ls.f;if(ls.h)$('iH').value=ls.h;if(fo&&fd)setTimeout(calcular,50)}
+ $('fV').onsubmit=e=>{e.preventDefault();calcular()};
+}
+
+/* ---------- cálculo del viaje ---------- */
+const NIV=[[25,'Bajo','#2f9e6a'],[45,'Moderado','#9cc43a'],[65,'Elevado','#e0b52b'],[80,'Alto','#f26d21'],[101,'Muy alto','#d7301f']];
+const niv=x=>NIV.find(n=>x<n[0]);
+function evalRuta(P,dep){
+ const F=D.factores,ref=F.ref,base=F.base_grav;const gh=F.hora.map(h=>h.grav),gd=F.dia.map(d=>d.grav);
+ const out={km:0,min:0,sumR:0,acc:0,mu:0,hg:0,bins:new Map(),legs:[],wx:[],av:new Map(),tipo:{},noche:0,moj:0};
+ let t=+dep;
+ for(let q=1;q<P.length;q++){const a=P[q-1],b=P[q],ra=G.rd[a],rb=G.rd[b];const la=(G.la[a]+G.la[b])/2,lo=(G.lo[a]+G.lo[b])/2;
+  const d=hav(G.la[a],G.lo[a],G.la[b],G.lo[b]);const same=ra===rb;const r=G.R[ra];const k=same?r.k:3;const mins=same?d/SPD[k]*60:d+.15;
+  const tm=new Date(t+mins*3e4);t+=mins*6e4;out.km+=d;out.min+=mins;
+  let dens=ref.acc_km_anio[k],sev=1,n=0,g=0;
+  if(same&&!isNaN(G.pk[a])&&!isNaN(G.pk[b])){const T=G.T.get(r.c);const k0=Math.floor(Math.min(G.pk[a],G.pk[b])),k1=Math.floor(Math.max(G.pk[a],G.pk[b]));const span=Math.max(1,k1-k0+1),fr=Math.min(1,d/span);
+   for(let km=k0;km<=k1;km++){const x=T&&T.get(km);if(!x)continue;n+=x[1]*fr;g+=(x[2]+x[3])*fr;
+    const key=r.c+'|'+km;if(!out.bins.has(key)){out.bins.set(key,{c:r.c,x,t:tm,ll:[la,lo]});out.acc+=x[1];out.mu+=x[2];out.hg+=x[3];out.noche+=x[4];out.moj+=x[5];out.tipo[x[7]]=(out.tipo[x[7]]||0)+x[1]}}
+   dens=n/G.NY/Math.max(d,.05);sev=Math.min(2.5,Math.max(.5,((g+ref.grav[k]*2)/(n+2))/ref.grav[k]))}
+  const relD=Math.min(8,dens/ref.acc_km_anio[k]);
+  const ft=gh[tm.getHours()]*gd[(tm.getDay()+6)%7];
+  const w=wxAt(la,lo,tm),[fw,why]=wxFac(w);
+  let fa=1;const pv=provAt(la,lo);if(pv!=null){for(const av of D.avisos.av){if(av.p!==pv)continue;const on=new Date(av.on),ex=new Date(av.ex);if(tm>=on&&tm<=ex){const f2={amarillo:1.2,naranja:1.6,rojo:2.5}[av.n];if(f2>fa)fa=f2;out.av.set(av.z+av.e+av.n,av)}}}
+  const rr=relD*sev*ft*fw*fa;out.sumR+=rr*d;
+  out.legs.push({a,b,d,c:same?r.c:'',k,tm,rr,w,fw,why,fa,relD,sev});
+ }
+ out.R=out.sumR/Math.max(out.km,1);out.I=Math.round(100*(1-Math.exp(-out.R/1.9)));return out}
+let MGRID=null;function provAt(la0,lo0){if(!MGRID){MGRID=new Map();MUN.forEach(m=>{const k=Math.round(m.la*5)+'_'+Math.round(m.lo*5);(MGRID.get(k)||MGRID.set(k,[]).get(k)).push(m)})}
+ let b=null,bd=1e9;for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const L2=MGRID.get((Math.round(la0*5)+dx)+'_'+(Math.round(lo0*5)+dy));if(L2)for(const m of L2){const d=(m.la-la0)**2+(m.lo-lo0)**2;if(d<bd){bd=d;b=m}}}return b?b.p:null}
+
+function calcular(){
+ if(!O||!Dd){$('vHint').textContent='Elige origen y destino de la lista de municipios.';$('vHint').className='hint msg err';return}
+ $('vHint').className='hint';$('vHint').textContent='Calculando…';
+ const [f,h]=[$('iF').value,$('iH').value||'08:00'];const [y,mo,d]=f.split('-').map(Number),[hh,mm]=h.split(':').map(Number);const dep=new Date(y,mo-1,d,hh,mm);
+ LS.set('ts_viaje',{o:O.n,op:O.p,d:Dd.n,dp:Dd.p,f,h});
+ setTimeout(()=>{
+  const [s,ds]=nearest(O.la,O.lo),[e,de]=nearest(Dd.la,Dd.lo);
+  if(s<0||e<0){$('vHint').textContent='No hay carreteras cerca de ese municipio.';$('vHint').className='hint msg err';return}
+  const P=dijkstra(s,e);if(!P){$('vHint').textContent='No se ha encontrado ruta.';return}
+  const acc0=ds*1.3/50*60;const dep2=new Date(+dep+acc0*6e4);
+  const R=evalRuta(P,dep2);R.P=P;R.dep=dep;R.acc0=acc0;R.acc1=de*1.3/50*60;R.ds=ds;R.de=de;R.O=O;R.D=Dd;
+  // mejor hora del día
+  R.horas=[];for(let H=0;H<24;H++){const dd=new Date(y,mo-1,d,H,0);const x=evalRuta(P,new Date(+dd+acc0*6e4));R.horas.push(x.I)}
+  // puntos y zonas
+  R.pts=[...R.bins.values()].filter(b=>b.x[1]>=3).sort((a,b)=>(b.x[1]+4*b.x[2])-(a.x[1]+4*a.x[2])).slice(0,12);
+  R.zonas=zonas(R);
+  R.inc=incRuta(P);
+  R.wxO=wxDays(O.la,O.lo);R.wxD=wxDays(Dd.la,Dd.lo);
+  route=R;dibujaRuta(R);pinta(R);incPanel.draw();$('vHint').textContent='';
+ },20)}
+function zonas(R){const Z=[];let cur=null;
+ R.legs.forEach(l=>{const bad=l.relD*l.sev>=3&&l.c;const why=[];if(bad)why.push('siniestralidad muy alta');if(l.fw>=1.6)why.push(l.why);if(l.fa>=1.6)why.push('aviso AEMET');
+  if(why.length){if(cur&&cur.c===l.c){cur.d+=l.d;cur.b=l.b;why.forEach(w=>cur.why.add(w))}else{if(cur)Z.push(cur);cur={c:l.c||'enlace',a:l.a,b:l.b,d:l.d,why:new Set(why),tm:l.tm}}}else{if(cur)Z.push(cur);cur=null}});
+ if(cur)Z.push(cur);return Z.filter(z=>z.d>=1.5).map(z=>({...z,why:[...z.why].join(', '),pa:G.pk[z.a],pb:G.pk[z.b]})).sort((a,b)=>b.d-a.d).slice(0,8)}
+function incRuta(P){const near=new Set(),rs=new Set();P.forEach(i=>{near.add(Math.round(G.la[i]*100)+'_'+Math.round(G.lo[i]*100));rs.add(G.R[G.rd[i]].c)});
+ const nr=(p,r)=>{for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++)if(near.has((Math.round(p[0]*100)+dx)+'_'+(Math.round(p[1]*100)+dy)))return true;return false};
+ return D.incidencias.inc.filter(i=>i.p.some(p=>rs.has(i.r)?nr(p,2):nr(p,0)))}
+
+let rLay=null;const red2Dim=()=>lay.red2.eachLayer(l=>l.setStyle({opacity:.35}));
+function dibujaRuta(R){if(rLay)rLay.remove();rLay=L.layerGroup().addTo(map);
+ const ll=R.P.map(i=>[G.la[i],G.lo[i]]);
+ L.polyline(ll,{pane:'ruta',color:'#fff',weight:12,opacity:.95}).addTo(rLay);L.polyline(ll,{pane:'ruta',color:'#000',weight:9,opacity:.9}).addTo(rLay);lay.red.eachLayer(l=>l.setStyle&&l.setStyle({opacity:.35}));red2Dim();
+ let seg=null,cc=-1;R.legs.forEach(l=>{const c=l.rr<.5?0:l.rr<.9?1:l.rr<1.5?2:l.rr<2.5?3:4;if(c!==cc){if(seg)seg.addTo(rLay);seg=L.polyline([[G.la[l.a],G.lo[l.a]]],{pane:'ruta',color:RC[c],weight:6,opacity:1});cc=c}seg.addLatLng([G.la[l.b],G.lo[l.b]])});if(seg)seg.addTo(rLay);
+ [[R.O,'A'],[R.D,'B']].forEach(([m,t])=>{L.marker([m.la,m.lo],{pane:'pts',icon:L.divIcon({className:'',iconSize:[28,28],iconAnchor:[14,14],html:`<div style="width:28px;height:28px;border-radius:50%;background:#f28c1e;border:3px solid #fff;color:#fff;font-weight:800;display:grid;place-items:center;box-shadow:0 2px 6px #000">${t}</div>`})}).bindTooltip(esc(m.n)).addTo(rLay);
+  const n=t==='A'?R.P[0]:R.P[R.P.length-1];L.polyline([[m.la,m.lo],[G.la[n],G.lo[n]]],{pane:'ruta',color:'#f28c1e',weight:2,dashArray:'4 6'}).addTo(rLay)});
+ R.pts.forEach((p,i)=>L.marker(p.ll,{pane:'pts',icon:L.divIcon({className:'',iconSize:[22,22],iconAnchor:[11,11],html:`<div style="width:22px;height:22px;border-radius:6px;background:#ff3b30;border:2px solid #fff;color:#fff;font-weight:800;font-size:11px;display:grid;place-items:center">${i+1}</div>`})}).bindPopup(popKm(p.c,p.x)).addTo(rLay));
+ R.inc.forEach(i=>L.circleMarker(i.p[0],{pane:'pts',radius:7,color:'#fff',weight:2,fillColor:isCut(i)?'#ff3b30':'#ffcc00',fillOpacity:1}).bindPopup(`<h3>${esc(i.r)}</h3>${esc(i.t)}: ${esc(incTxt(i))}<br>${esc(i.m)}`).addTo(rLay));
+ map.fitBounds(L.latLngBounds(ll).pad(.15),{paddingTopLeft:[innerWidth>860?300:0,0],paddingBottomRight:[innerWidth>860?Math.min(440,innerWidth*.3)+20:0,0]})}
+
+const hm=m=>{m=Math.round(m);return Math.floor(m/60)+' h '+pad(m%60)+' min'};
+function pinta(R){
+ const n=niv(R.I),tot=R.min+R.acc0+R.acc1,arr=new Date(+R.dep+tot*6e4);
+ const best=R.horas.indexOf(Math.min(...R.horas)),cur=R.dep.getHours();
+ const W=R.legs.filter(l=>l.fw>1);const wkm=W.reduce((a,l)=>a+l.d,0);
+ $('res').innerHTML=`<div class="res">
+ <div class="gauge"><div class="gw" style="--p:${R.I};--c:${n[2]}"><span><b>${R.I}</b><small>de 100</small></span></div>
+  <div class="gt"><h2 style="color:${n[2]}">Riesgo ${n[1].toLowerCase()}</h2><p>${esc(R.O.n)} → ${esc(R.D.n)}<br>${DSEM[R.dep.getDay()]} ${R.dep.getDate()} ${MES[R.dep.getMonth()]} · salida ${pad(R.dep.getHours())}:${pad(R.dep.getMinutes())} · llegada ≈ ${pad(arr.getHours())}:${pad(arr.getMinutes())}</p></div></div>
+ <div class="kp"><div><small>Distancia</small><b>${fmt(R.km+R.ds*1.3+R.de*1.3)} km</b></div><div><small>Tiempo</small><b>${hm(tot)}</b></div><div><small>Riesgo relativo</small><b>×${fmt(R.R,2)}</b></div>
+ <div><small>Accidentes en la ruta</small><b>${fmt(R.acc)}</b></div><div><small>Fallecidos</small><b>${fmt(R.mu)}</b></div><div><small>Heridos hosp.</small><b>${fmt(R.hg)}</b></div></div>
+ <p class="hint">Accidentes con víctimas registrados por la DGT en ${D.tramos.anios[0]}–${D.tramos.anios.at(-1)} en los kilómetros que recorres. ×1 es una vía media de su tipo, con buen tiempo y un día laborable por la tarde.</p>
+ ${R.ds>8||R.de>8?`<p class="warn">El ${R.ds>25?'origen':'destino'} está a ${fmt(Math.max(R.ds,R.de))} km de la carretera catalogada más cercana: ese tramo no entra en el cálculo.</p>`:''}
+ <div class="sec"><h3>Mejor hora para salir ese día<em>índice por hora de salida</em></h3><div class="hr">${R.horas.map((x,i)=>`<i class="${i===cur?'cur':''}" style="height:${Math.max(6,x)}%;background:${niv(x)[2]}" title="${pad(i)}:00 · ${x}"></i>`).join('')}</div><div class="hrl"><span>0 h</span><span>6</span><span>12</span><span>18</span><span>23 h</span></div>
+  <p class="hint">${best===cur?'Ya sales a la hora de menos riesgo.':`Saliendo a las <b style="color:#fff">${pad(best)}:00</b> el índice baja a <b style="color:#fff">${R.horas[best]}</b> (ahora ${R.I}).`}</p></div>
+ <div class="sec"><h3>Tiempo en la ruta<em>${wkm>0?fmt(wkm)+' km con tiempo adverso':'sin tiempo adverso previsto'}</em></h3>${W.length?`<p class="hint" style="margin:0 0 6px">${esc([...new Set(W.map(l=>l.why))].join(' · '))}</p>`:''}
+  ${tarjetasWx(R.wxD,'Destino · '+R.D.n,R.dep)}</div>
+ ${R.av.size?`<div class="sec"><h3>Avisos AEMET en tu ruta<em>${R.av.size}</em></h3><ul class="lst">${[...R.av.values()].map(a=>`<li><span class="n" style="background:${AVC[a.n]}">!</span><span>${esc(a.e)} · ${esc(a.z)}<small>${fh(a.on)} → ${fh(a.ex)}</small></span></li>`).join('')}</ul></div>`:''}
+ <div class="sec"><h3>Puntos donde extremar la atención<em>${R.pts.length}</em></h3>${R.pts.length?`<ul class="lst" id="lPts">${R.pts.map((p,i)=>`<li data-i="${i}"><span class="n" style="background:#ff3b30;color:#fff">${i+1}</span><span>${esc(p.c)} · km ${p.x[0]}–${p.x[0]+1}<small>${p.x[1]} accidentes · ${p.x[2]} fallecidos · sobre todo ${esc(p.x[7])}${p.x[4]/p.x[1]>.4?' · muchos de noche':''}${p.x[5]/p.x[1]>.3?' · muchos con firme mojado':''}</small></span></li>`).join('')}</ul>`:'<p class="hint">No hay kilómetros con 3 o más accidentes en la ruta.</p>'}</div>
+ ${R.zonas.length?`<div class="sec"><h3>Zonas a evitar o pasar con cautela<em>${R.zonas.length}</em></h3><ul class="lst">${R.zonas.map(z=>`<li><span class="n" style="background:#f26d21">!</span><span>${esc(z.c)}${!isNaN(z.pa)?` · km ${fmt(Math.min(z.pa,z.pb))}–${fmt(Math.max(z.pa,z.pb))}`:''}<small>${fmt(z.d,1)} km · ${esc(z.why)} · paso hacia las ${pad(z.tm.getHours())}:${pad(z.tm.getMinutes())}</small></span></li>`).join('')}</ul></div>`:''}
+ <div class="sec"><h3>Incidencias DGT en tu ruta ahora<em>${R.inc.length}</em></h3>${R.inc.length?`<ul class="lst">${R.inc.slice(0,10).map(i=>`<li><span class="n" style="background:${isCut(i)?'#ff3b30':'#ffcc00'}">${isCut(i)?'×':'!'}</span><span>${esc(i.r)}${i.k?' km '+fmt(i.k[0],1):''} · ${esc(incTxt(i))}<small>${esc(i.m)} (${esc(i.pr)})</small></span></li>`).join('')}</ul>`:'<p class="hint">Ninguna activa en este momento.</p>'}</div>
+ <div class="sec"><h3>Llévate la ruta<em>gratis</em></h3>
+  <div class="nav3"><a id="aG" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="#4fa3ff" stroke-width="2"><path d="M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>Google Maps</a><a id="aW" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="#33ccff" stroke-width="2"><path d="M5 17a8 8 0 1 1 14 0H5z"/><circle cx="9" cy="11" r=".8"/><circle cx="15" cy="11" r=".8"/></svg>Waze</a><a id="aA" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="#c9d1d9" stroke-width="2"><path d="m3 11 18-8-8 18-2-8z"/></svg>Apple Maps</a></div>
+  <label class="pchk" style="margin-top:8px"><input type="checkbox" id="cParadas" ${LS.get('ts_paradas',false)?'checked':''}><span>Marcar los puntos de riesgo como paradas en Google Maps. Google avisará al llegar a cada uno; sin marcar, solo se usan para seguir la misma ruta.</span></label>
+  <p class="hint">Google Maps, Waze y Apple Maps navegan, pero no muestran nuestra información de riesgo. Para verla mientras conduces, usa el fichero GPX en OsmAnd.</p></div>
+ <div class="pay" id="pay"><h3>Informe y ficheros del viaje</h3>
+  <p class="hint" style="margin:0 0 8px">Informe PDF con mapa de riesgo, puntos y zonas con PK, tiempo por tramo, avisos e incidencias, y ficheros para navegar con la información de riesgo.</p>
+  <div class="prow"><button class="btn" type="button" id="bInf">Informe PDF</button></div>
+  <div class="files"><button class="btn ghost" type="button" id="bGpx">Fichero GPX</button><button class="btn ghost" type="button" id="bKml">Fichero KML</button></div>
+  <p class="hint">GPX: ábrelo con OsmAnd (Menú → Mis lugares → Importar) o súbelo a Garmin Connect o TomTom MyDrive. KML: Google My Maps → Crear mapa → Importar; luego lo verás en la app de Google Maps, en Guardados → Mapas.</p>
+  <p class="msg" id="pMsg" role="status"></p></div>
+ </div>`;
+ $('lPts')?.querySelectorAll('li').forEach(li=>li.onclick=()=>map.setView(R.pts[+li.dataset.i].ll,13));
+ $('bInf').onclick=()=>informe(R);$('bGpx').onclick=()=>guarda(gpx(R),'gpx','application/gpx+xml');$('bKml').onclick=()=>guarda(kml(R),'kml','application/vnd.google-earth.kml+xml');
+ const links=()=>{$('aG').href=gmaps(R,$('cParadas').checked);$('aW').href=`https://waze.com/ul?ll=${R.D.la.toFixed(5)},${R.D.lo.toFixed(5)}&navigate=yes`;$('aA').href=`https://maps.apple.com/?saddr=${R.O.la.toFixed(5)},${R.O.lo.toFixed(5)}&daddr=${R.D.la.toFixed(5)},${R.D.lo.toFixed(5)}&dirflg=d`};
+ $('cParadas').onchange=()=>{LS.set('ts_paradas',$('cParadas').checked);links()};links();
+ if(innerWidth<=860)$('res').scrollIntoView({behavior:'smooth'});
+}
+function tarjetasWx(W,tit,dep){if(!W||!W.length)return'';const dk=ymd(dep);
+ return `<p class="hint" style="margin:6px 0 4px;color:#fff;font-weight:700">${esc(tit)} · 14 días</p><div class="wxs">${W.map(x=>`<div class="${x.f2>=2?'w3':x.f2>=1.5?'w2':x.f2>1?'w1':''}"${ymd(x.f)===dk?' style="outline:2px solid #fff"':''}><small>${DS[x.f.getDay()]} ${x.f.getDate()}</small>${wxIcon(x.w)}<b>${x.tx}° <span style="color:var(--mute)">${x.tn}°</span></b><small>${x.sn>0?fmt(x.sn,1)+' cm':fmt(x.p,1)+' mm'}</small></div>`).join('')}</div>`}
+
+
+/* ---------- exportar ruta ---------- */
+const ll5=i=>G.la[i].toFixed(5)+','+G.lo[i].toFixed(5);
+function puntosRuta(R,n){const cum=[0];for(let q=1;q<R.P.length;q++)cum.push(cum[q-1]+hav(G.la[R.P[q-1]],G.lo[R.P[q-1]],G.la[R.P[q]],G.lo[R.P[q]]));const T=cum.at(-1),out=[];for(let k=1;k<=n;k++){const t=T*k/(n+1);out.push(R.P[cum.findIndex(c=>c>=t)])}return{out,cum}}
+function idxEn(R,ll){let b=0,bd=1e9;R.P.forEach((i,q)=>{const d=(G.la[i]-ll[0])**2+(G.lo[i]-ll[1])**2;if(d<bd){bd=d;b=q}});return b}
+function gmaps(R,paradas){const {cum}=puntosRuta(R,1);let W=[];
+ if(paradas){for(const p of R.pts){if(W.length>=6)break;const q=idxEn(R,p.ll);if(W.some(w=>Math.abs(cum[w.q]-cum[q])<10))continue;W.push({q,s:p.ll[0].toFixed(5)+','+p.ll[1].toFixed(5)})}}
+ W.sort((a,b)=>a.q-b.q);
+ // rellenar tramos largos (> 120 km sin punto) con puntos de la ruta
+ const fill=()=>{const qs=[0,...W.map(w=>w.q),R.P.length-1];let best=-1,gap=0;for(let k=1;k<qs.length;k++){const g=cum[qs[k]]-cum[qs[k-1]];if(g>gap){gap=g;best=k}}if(gap<120||W.length>=9)return false;const mid=(cum[qs[best]]+cum[qs[best-1]])/2,q=cum.findIndex(c=>c>=mid);W.push({q,s:ll5(R.P[q])});W.sort((a,b)=>a.q-b.q);return true};
+ while(fill());
+ const o=R.O.la.toFixed(5)+','+R.O.lo.toFixed(5),d=R.D.la.toFixed(5)+','+R.D.lo.toFixed(5);
+ return 'https://www.google.com/maps/dir/?api=1&origin='+o+'&destination='+d+(W.length?'&waypoints='+encodeURIComponent(W.map(w=>w.s).join('|')):'')+'&travelmode=driving'}
+const xe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+const hhmm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+function tramosHora(R){const tr=[];let c=null;R.legs.forEach(l=>{const k=pad(l.tm.getHours());if(!c||c.h!==k){c={h:k,km:0,w:l.w,why:new Set(),a:l.a,tm:l.tm};tr.push(c)}c.km+=l.d;if(l.why)c.why.add(l.why);if(l.w&&c.w&&l.w.p>c.w.p)c.w=l.w});return tr}
+const wxTxt=w=>w?`${WXN[w.w]}, ${w.tn}°/${w.tx}°, lluvia ${fmt(w.p,1)} mm${w.sn?', nieve '+fmt(w.sn,1)+' cm':''}, rachas ${w.g} km/h${w.v<5?', visibilidad '+w.v+' km':''}`:'sin previsión para esa fecha';
+function gpx(R){const n=niv(R.I),W=[];
+ W.push([R.O.la,R.O.lo,'Salida: '+R.O.n,`Riesgo del viaje ${R.I}/100 (${n[1]}). Salida ${hhmm(R.dep)}.`,'Flag, Green']);
+ R.pts.forEach((p,i)=>W.push([p.ll[0],p.ll[1],`Riesgo ${i+1}: ${p.c} km ${p.x[0]}`,`${p.x[1]} accidentes con víctimas (${G.NY} años), ${p.x[2]} fallecidos, ${p.x[3]} heridos hospitalizados. Sobre todo ${p.x[7]}. Paso hacia las ${hhmm(p.t)}. Extrema la atención.`,'Danger Area']));
+ R.zonas.forEach(z=>W.push([G.la[z.a],G.lo[z.a],`Precaución: ${z.c}`,`${fmt(z.d,1)} km con ${z.why}. Paso hacia las ${hhmm(z.tm)}.`,'Caution']));
+ R.inc.forEach(i=>W.push([i.p[0][0],i.p[0][1],`${isCut(i)?'CORTE':'Incidencia'}: ${i.r}`,`${i.t}: ${incTxt(i)} (${i.m}). Dato DGT de ${fh(D.incidencias.pub)}.`,isCut(i)?'Skull and Crossbones':'Caution']));
+ tramosHora(R).forEach(t=>W.push([G.la[t.a],G.lo[t.a],`Tiempo ${t.h}:00`,wxTxt(t.w)+([...t.why].length?' → '+[...t.why].join(', '):''),'Information']));
+ W.push([R.D.la,R.D.lo,'Llegada: '+R.D.n,'Fin de la ruta TravelSafe.','Flag, Red']);
+ const trk=[[R.O.la,R.O.lo],...R.P.map(i=>[G.la[i],G.lo[i]]),[R.D.la,R.D.lo]];
+ return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="TravelSafe" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net">
+<metadata><name>${xe('TravelSafe · '+R.O.n+' → '+R.D.n)}</name><desc>${xe(`Riesgo ${R.I}/100 (${n[1]}). ${DSEM[R.dep.getDay()]} ${R.dep.toLocaleDateString('es-ES')} salida ${hhmm(R.dep)}. Datos: DGT, IGN, AEMET, Open-Meteo.`)}</desc><time>${new Date().toISOString()}</time></metadata>
+${W.map(w=>`<wpt lat="${w[0].toFixed(6)}" lon="${w[1].toFixed(6)}"><name>${xe(w[2])}</name><desc>${xe(w[3])}</desc><sym>${w[4]}</sym></wpt>`).join('\n')}
+<trk><name>${xe('Ruta TravelSafe '+R.O.n+' → '+R.D.n)}</name><extensions><osmand:color>#f28c1e</osmand:color><osmand:width>bold</osmand:width></extensions><trkseg>
+${trk.map(p=>`<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}"/>`).join('\n')}
+</trkseg></trk>
+</gpx>`}
+function kml(R){const n=niv(R.I),abgr=c=>'ff'+c.slice(5,7)+c.slice(3,5)+c.slice(1,3);
+ const segs=[];let cur=null;R.legs.forEach(l=>{const c=l.rr<.5?0:l.rr<.9?1:l.rr<1.5?2:l.rr<2.5?3:4;if(!cur||cur.c!==c){cur={c,pts:[[G.la[l.a],G.lo[l.a]]],l};segs.push(cur)}cur.pts.push([G.la[l.b],G.lo[l.b]])});
+ const co=pts=>pts.map(p=>p[1].toFixed(6)+','+p[0].toFixed(6)+',0').join(' ');
+ const pm=(nm,ds,st,la,lo)=>`<Placemark><name>${xe(nm)}</name><description><![CDATA[${ds}]]></description><styleUrl>#${st}</styleUrl><Point><coordinates>${lo.toFixed(6)},${la.toFixed(6)},0</coordinates></Point></Placemark>`;
+ const lvl=['muy bajo','bajo','medio','alto','muy alto'];
+ return `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xe('TravelSafe · '+R.O.n+' → '+R.D.n)}</name>
+<description><![CDATA[<b>Riesgo ${R.I}/100 (${n[1]})</b><br>${DSEM[R.dep.getDay()]} ${R.dep.toLocaleDateString('es-ES')}, salida ${hhmm(R.dep)}.<br>${fmt(R.acc)} accidentes con víctimas, ${fmt(R.mu)} fallecidos y ${fmt(R.hg)} heridos hospitalizados en ${G.NY} años en este recorrido.<br>Fuentes: DGT, IGN, AEMET, Open-Meteo.]]></description>
+${RC.map((c,i)=>`<Style id="r${i}"><LineStyle><color>${abgr(c)}</color><width>6</width></LineStyle></Style>`).join('')}
+<Style id="pt"><IconStyle><color>ff303bff</color><scale>1.1</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/caution.png</href></Icon></IconStyle></Style>
+<Style id="zn"><IconStyle><color>ff216df2</color><Icon><href>http://maps.google.com/mapfiles/kml/shapes/caution.png</href></Icon></IconStyle></Style>
+<Style id="in"><IconStyle><color>ff00ccff</color><Icon><href>http://maps.google.com/mapfiles/kml/shapes/caution.png</href></Icon></IconStyle></Style>
+<Style id="wx"><IconStyle><color>ffffa559</color><Icon><href>http://maps.google.com/mapfiles/kml/shapes/rainy.png</href></Icon></IconStyle></Style>
+<Style id="od"><IconStyle><color>ff1e8cf2</color><Icon><href>http://maps.google.com/mapfiles/kml/paddle/orange-circle.png</href></Icon></IconStyle></Style>
+<Folder><name>Ruta por nivel de riesgo</name>${segs.map(s2=>`<Placemark><name>${xe((s2.l.c||'Enlace')+' · riesgo '+lvl[s2.c])}</name><description><![CDATA[Paso hacia las ${hhmm(s2.l.tm)}. Riesgo relativo ×${fmt(s2.l.rr,2)}.${s2.l.why?' Tiempo: '+xe(s2.l.why)+'.':''}]]></description><styleUrl>#r${s2.c}</styleUrl><LineString><tessellate>1</tessellate><coordinates>${co(s2.pts)}</coordinates></LineString></Placemark>`).join('')}</Folder>
+<Folder><name>Origen y destino</name>${pm('Salida: '+R.O.n,'Salida '+hhmm(R.dep),'od',R.O.la,R.O.lo)}${pm('Llegada: '+R.D.n,'Fin de la ruta','od',R.D.la,R.D.lo)}</Folder>
+<Folder><name>Puntos donde extremar la atención</name>${R.pts.map((p,i)=>pm(`${i+1}. ${p.c} km ${p.x[0]}`,`<b>${p.x[1]} accidentes con víctimas</b> en ${G.NY} años<br>${p.x[2]} fallecidos · ${p.x[3]} heridos hospitalizados<br>Tipo más frecuente: ${xe(p.x[7])}<br>De noche ${Math.round(100*p.x[4]/p.x[1])} % · firme mojado ${Math.round(100*p.x[5]/p.x[1])} %<br>Paso previsto: ${hhmm(p.t)}`,'pt',p.ll[0],p.ll[1])).join('')}</Folder>
+<Folder><name>Zonas a evitar o pasar con cautela</name>${R.zonas.map(z=>pm(z.c+(!isNaN(z.pa)?' km '+fmt(Math.min(z.pa,z.pb))+'-'+fmt(Math.max(z.pa,z.pb)):''),`${fmt(z.d,1)} km · ${xe(z.why)}<br>Paso hacia las ${hhmm(z.tm)}`,'zn',G.la[z.a],G.lo[z.a])).join('')}</Folder>
+<Folder><name>Tiempo previsto a la hora de paso</name>${tramosHora(R).map(t=>pm(t.h+':00 · '+(t.w?WXN[t.w.w]:'sin previsión'),xe(wxTxt(t.w))+([...t.why].length?'<br><b>'+xe([...t.why].join(', '))+'</b>':''),'wx',G.la[t.a],G.lo[t.a])).join('')}</Folder>
+<Folder><name>Avisos AEMET</name>${[...R.av.values()].map(a=>{const c=pcen()[a.p]||[R.O.la,R.O.lo];return pm(`Aviso ${a.n}: ${a.e}`,`${xe(a.z)} (${xe(D.municipios.prov[a.p]||'')})<br>${fh(a.on)} → ${fh(a.ex)}`,'zn',c[0],c[1])}).join('')}</Folder>
+<Folder><name>Incidencias DGT</name>${R.inc.map(i=>pm(`${isCut(i)?'CORTE':'Incidencia'} ${i.r}${i.k?' km '+fmt(i.k[0],1):''}`,`${xe(i.t)}: ${xe(incTxt(i))}<br>${xe(i.m)} (${xe(i.pr)})<br>Dato DGT de ${fh(D.incidencias.pub)}`,'in',i.p[0][0],i.p[0][1])).join('')}</Folder>
+</Document></kml>`}
+async function guarda(txt,ext,mime){const m=$('pMsg');m.className='msg';const R=route;const name=`TravelSafe - ${R.O.n} a ${R.D.n} ${ymd(R.dep)}.${ext}`.replace(/[^\p{L}\p{N} _.-]/gu,'');const blob=new Blob([txt],{type:mime});
+ try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();m.textContent='Fichero '+ext.toUpperCase()+' descargado.'}
+
+ catch(e){m.className='msg err';m.textContent='No se ha podido descargar: '+(e.message||e)}}
+
+/* ---------- informe PDF ---------- */
+async function informe(R){const m=$('pMsg');m.className='msg';m.textContent='Generando el informe…';
+ try{const blob=pdf(R);const name=`TravelSafe - ${R.O.n} a ${R.D.n} ${ymd(R.dep)}.pdf`.replace(/[^\p{L}\p{N} _.-]/gu,'');
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();m.textContent='Informe descargado.'}
+
+ catch(e){m.className='msg err';m.textContent='No se ha podido generar: '+(e.message||e)}}
+const hex=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
+function mapaImg(R){const W=1400,H=900,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+ const ll=R.P.map(i=>[G.la[i],G.lo[i]]).concat([[R.O.la,R.O.lo],[R.D.la,R.D.lo]]);let la0=Math.min(...ll.map(p=>p[0])),la1=Math.max(...ll.map(p=>p[0])),lo0=Math.min(...ll.map(p=>p[1])),lo1=Math.max(...ll.map(p=>p[1]));
+ const k=Math.cos((la0+la1)/2*Math.PI/180);let dw=(lo1-lo0)*k,dh=la1-la0;const pad2=.12*Math.max(dw,dh)+.1;la0-=pad2;la1+=pad2;lo0-=pad2/k;lo1+=pad2/k;dw=(lo1-lo0)*k;dh=la1-la0;
+ const s=Math.min(W/dw,H/dh),ox=(W-dw*s)/2,oy=(H-dh*s)/2;const P=(la,lo)=>[ox+(lo-lo0)*k*s,oy+(la1-la)*s];
+ x.fillStyle='#dfe9f0';x.fillRect(0,0,W,H);
+ const poly=(g,fill,st)=>{const rings=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];x.beginPath();rings.forEach(pl=>pl.forEach(r=>r.forEach((p,i)=>{const q=P(p[1],p[0]);i?x.lineTo(...q):x.moveTo(...q)})));x.fillStyle=fill;x.fill('evenodd');if(st){x.strokeStyle=st;x.lineWidth=1;x.stroke()}};
+ D.base.world.concat(D.base.nb).forEach(f=>poly(f.g,'#f4f1ea','#c9c3b6'));D.base.ccaa.forEach(f=>poly(f.g,'#fbf9f4','#bdb6a6'));
+ x.lineCap='round';x.lineJoin='round';
+ G.R.forEach(r=>{x.beginPath();r.s.forEach((p,i)=>{const q=P(p[0],p[1]);i?x.lineTo(...q):x.moveTo(...q)});x.strokeStyle=r.k<=1?'#b8b1a3':'#d3cdbf';x.lineWidth=r.k<=1?2:1.2;x.stroke()});
+ x.beginPath();R.P.forEach((i,j)=>{const q=P(G.la[i],G.lo[i]);j?x.lineTo(...q):x.moveTo(...q)});x.strokeStyle='#222';x.lineWidth=11;x.stroke();
+ R.legs.forEach(l=>{const c=l.rr<.5?0:l.rr<.9?1:l.rr<1.5?2:l.rr<2.5?3:4;x.beginPath();x.moveTo(...P(G.la[l.a],G.lo[l.a]));x.lineTo(...P(G.la[l.b],G.lo[l.b]));x.strokeStyle=RC[c];x.lineWidth=7;x.stroke()});
+ x.font='bold 22px sans-serif';x.textAlign='center';x.textBaseline='middle';
+ R.pts.forEach((p,i)=>{const q=P(...p.ll);x.fillStyle='#ff3b30';x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.roundRect(q[0]-15,q[1]-15,30,30,6);x.fill();x.stroke();x.fillStyle='#fff';x.fillText(i+1,q[0],q[1]+1)});
+ [[R.O,'A'],[R.D,'B']].forEach(([m,t])=>{const q=P(m.la,m.lo);x.fillStyle='#f28c1e';x.strokeStyle='#fff';x.lineWidth=4;x.beginPath();x.arc(q[0],q[1],20,0,7);x.fill();x.stroke();x.fillStyle='#fff';x.fillText(t,q[0],q[1]+1);x.fillStyle='#222';x.font='bold 24px sans-serif';x.textAlign='left';x.fillText(m.n,q[0]+26,q[1]);x.textAlign='center';x.font='bold 22px sans-serif'});
+ return c.toDataURL('image/jpeg',.88)}
+function pdf(R){const {jsPDF}=window.jspdf;const d=new jsPDF({unit:'mm',format:'a4'});const Wd=210,M=15;let y=0;
+ const n=niv(R.I),tot=R.min+R.acc0+R.acc1,arr=new Date(+R.dep+tot*6e4);
+ const san=x=>String(x).replace(/→/g,'>').replace(/[−–]/g,'-').replace(/≈/g,'aprox.').replace(/[≥]/g,'>=').replace(/[‑]/g,'-');
+ const T=(s,o={})=>{s=san(s);d.setFont('helvetica',o.b?'bold':'normal');d.setFontSize(o.s||10);d.setTextColor(...(o.c||[30,34,40]));const L2=d.splitTextToSize(String(s),o.w||Wd-2*M);if(y+L2.length*(o.s||10)*.42>282){nueva()}d.text(L2,o.x||M,y);y+=L2.length*(o.s||10)*.42+(o.g??2)};
+ const H2=s=>{if(y>255)nueva();y+=3;d.setFillColor(242,140,30);d.rect(M,y-4,2,6,'F');T(s,{s:13,b:1,x:M+5,g:3})};
+ const nueva=()=>{d.addPage();y=20};
+ // cabecera
+ d.setFillColor(21,24,28);d.rect(0,0,Wd,34,'F');d.setFillColor(242,140,30);d.rect(0,34,Wd,1.5,'F');
+ d.setTextColor(255);d.setFont('helvetica','bold');d.setFontSize(22);d.text('TravelSafe',M,16);d.setTextColor(242,140,30);d.text('·',M+44,16);
+ d.setFontSize(11);d.setTextColor(200);d.setFont('helvetica','normal');d.text('Informe de riesgo del viaje por carretera',M,24);d.setFontSize(9);d.text('Generado el '+new Date().toLocaleString('es-ES'),M,29.5);
+ y=46;T(`${R.O.n} (${D.municipios.prov[R.O.p]})  >  ${R.D.n} (${D.municipios.prov[R.D.p]})`,{s:15,b:1});
+ T(`Salida: ${DSEM[R.dep.getDay()]} ${R.dep.toLocaleDateString('es-ES')} a las ${pad(R.dep.getHours())}:${pad(R.dep.getMinutes())} · llegada aprox. ${pad(arr.getHours())}:${pad(arr.getMinutes())} · ${fmt(R.km+(R.ds+R.de)*1.3)} km · ${hm(tot)}`,{s:10,c:[80,88,96],g:5});
+ // índice
+ const [r1,g1,b1]=hex(n[2]);d.setFillColor(r1,g1,b1);d.roundedRect(M,y,52,30,3,3,'F');d.setTextColor(255);d.setFont('helvetica','bold');d.setFontSize(28);d.text(String(R.I),M+26,y+15,{align:'center'});d.setFontSize(10);d.text('RIESGO '+n[1].toUpperCase(),M+26,y+24,{align:'center'});
+ const kx=M+58;[['Riesgo relativo','×'+fmt(R.R,2)],['Accidentes en la ruta',fmt(R.acc)],['Fallecidos',fmt(R.mu)],['Heridos hospitalizados',fmt(R.hg)],['Mejor hora de salida',pad(R.horas.indexOf(Math.min(...R.horas)))+':00 (índice '+Math.min(...R.horas)+')'],['Incidencias DGT ahora',String(R.inc.length)]].forEach((k2,i)=>{const cx=kx+(i%2)*50,cy=y+(i>>1)*10;d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(110);d.text(k2[0],cx,cy+3);d.setFont('helvetica','bold');d.setFontSize(11);d.setTextColor(30);d.text(k2[1],cx,cy+8)});
+ if(window.qrcode){try{const q=qrcode(0,'L');q.addData(gmaps(R,false));q.make();const N=q.getModuleCount(),sz=26,c=sz/N;d.setFillColor(255);d.rect(Wd-M-sz,y-2,sz,sz,'F');d.setFillColor(20,20,20);for(let r=0;r<N;r++)for(let k=0;k<N;k++)if(q.isDark(r,k))d.rect(Wd-M-sz+k*c,y-2+r*c,c+.02,c+.02,'F');d.setFontSize(6.5);d.setTextColor(90);d.text('Abrir la ruta en Google Maps',Wd-M-sz/2,y+sz+1,{align:'center'})}catch(e){}}
+ y+=36;T(`Accidentes con víctimas registrados por la DGT entre ${D.tramos.anios[0]} y ${D.tramos.anios.at(-1)} en los kilómetros del recorrido. Riesgo relativo ×1 = vía media de su tipo, con buen tiempo, un día laborable por la tarde.`,{s:8.5,c:[100,106,112],g:4});
+ // mapa
+ const img=mapaImg(R);const mh=(Wd-2*M)*900/1400;d.addImage(img,'JPEG',M,y,Wd-2*M,mh);y+=mh+3;
+ d.setFontSize(8);RC.forEach((c,i)=>{const [a,b,e]=hex(c);d.setFillColor(a,b,e);d.rect(M+i*26,y,6,3,'F');d.setTextColor(80);d.text(['muy bajo','bajo','medio','alto','muy alto'][i],M+i*26+8,y+2.6)});d.text('Cuadros rojos: puntos donde extremar la atención',M+132,y+2.6);y+=8;
+ // hora
+ H2('Mejor hora para salir ese día');const bw=(Wd-2*M)/24;R.horas.forEach((v,i)=>{const [a,b,e]=hex(niv(v)[2]);d.setFillColor(a,b,e);const h=v*.22;d.rect(M+i*bw+.4,y+24-h,bw-.8,h,'F');if(i===R.dep.getHours()){d.setDrawColor(20);d.setLineWidth(.6);d.rect(M+i*bw+.2,y+24-h-.2,bw-.4,h+.4)}d.setFontSize(6.5);d.setTextColor(90);d.text(String(i),M+i*bw+bw/2,y+28,{align:'center'})});y+=33;
+ // puntos
+ H2('Puntos donde extremar la atención');
+ if(!R.pts.length)T('No hay kilómetros con 3 o más accidentes con víctimas en el recorrido.');
+ R.pts.forEach((p,i)=>T(`${i+1}. ${p.c}, km ${p.x[0]}–${p.x[0]+1}: ${p.x[1]} accidentes, ${p.x[2]} fallecidos y ${p.x[3]} heridos hospitalizados. Tipo más frecuente: ${p.x[7]}. De noche ${Math.round(100*p.x[4]/p.x[1])} %, con firme mojado ${Math.round(100*p.x[5]/p.x[1])} %. Paso previsto hacia las ${pad(p.t.getHours())}:${pad(p.t.getMinutes())}.`,{s:9.5}));
+ H2('Zonas a evitar o pasar con cautela');
+ if(!R.zonas.length)T('No hay tramos largos con siniestralidad muy alta, tiempo adverso o avisos a la hora de paso.');
+ R.zonas.forEach(z=>T(`• ${z.c}${!isNaN(z.pa)?`, km ${fmt(Math.min(z.pa,z.pb))}–${fmt(Math.max(z.pa,z.pb))}`:''} (${fmt(z.d,1)} km, paso hacia las ${pad(z.tm.getHours())}:${pad(z.tm.getMinutes())}): ${z.why}.`,{s:9.5}));
+ const cuts=R.inc.filter(isCut);if(cuts.length)cuts.forEach(i=>T(`• CORTE: ${i.r}${i.k?' km '+fmt(i.k[0],1):''} (${i.m}): ${incTxt(i)}.`,{s:9.5,c:[200,40,30]}));
+ // tiempo por tramos
+ H2('Tiempo previsto en la ruta, a la hora de paso');
+ const tr=[];let cur2=null;R.legs.forEach(l=>{const k2=pad(l.tm.getHours())+':00';if(!cur2||cur2.h!==k2){cur2={h:k2,km:0,w:l.w,why:new Set()};tr.push(cur2)}cur2.km+=l.d;if(l.why)cur2.why.add(l.why);if(l.w&&cur2.w&&(l.w.p>cur2.w.p))cur2.w=l.w});
+ tr.forEach(t=>{const w=t.w;T(`${t.h} · ${fmt(t.km)} km · ${w?`${WXN[w.w]}, ${w.tn}°/${w.tx}°, lluvia ${fmt(w.p,1)} mm, rachas ${w.g} km/h${w.v<5?', visibilidad '+w.v+' km':''}`:'sin previsión para esa fecha'}${t.why.size?' → '+[...t.why].join(', '):''}`,{s:9})});
+ H2('Previsión a 14 días');
+ [[R.wxO,'Origen: '+R.O.n],[R.wxD,'Destino: '+R.D.n]].forEach(([W2,t])=>{T(t,{s:10,b:1,g:1});T(W2.map(x=>`${DS[x.f.getDay()]} ${x.f.getDate()}: ${WXN[x.w].toLowerCase()} ${x.tn}°/${x.tx}°${x.sn>0?' nieve '+fmt(x.sn,1)+' cm':x.p>.5?' lluvia '+fmt(x.p,1)+' mm':''}`).join(' · '),{s:8.5,c:[70,76,82],g:3})});
+ H2('Avisos de AEMET en la ruta');
+ if(!R.av.size)T('Ningún aviso vigente en las provincias que cruzas a tu hora de paso.');[...R.av.values()].forEach(a=>T(`• Nivel ${a.n}: ${a.e} en ${a.z} (${D.municipios.prov[a.p]}), de ${fh(a.on)} a ${fh(a.ex)}.`,{s:9.5}));
+ H2('Incidencias de la DGT en la ruta (en el momento de generar el informe)');
+ if(!R.inc.length)T('Ninguna activa.');R.inc.slice(0,25).forEach(i=>T(`• ${i.r}${i.k?' km '+fmt(i.k[0],1):''} · ${i.t}: ${incTxt(i)} · ${i.m} (${i.pr})`,{s:9}));
+ H2('Estadísticas de accidentes del recorrido');
+ T(`${fmt(R.acc)} accidentes con víctimas en ${G.NY} años: ${fmt(R.mu)} fallecidos y ${fmt(R.hg)} heridos hospitalizados a 30 días. ${R.acc?Math.round(100*R.noche/R.acc)+' % de noche y '+Math.round(100*R.moj/R.acc)+' % con firme mojado.':''}`,{s:9.5});
+ const tp=Object.entries(R.tipo).sort((a,b)=>b[1]-a[1]).slice(0,6);if(tp.length){const tt=tp.reduce((a,b)=>a+b[1],0);tp.forEach(([k2,v])=>{const w2=(Wd-2*M-60)*v/tp[0][1];d.setFontSize(9);d.setTextColor(50);d.text(k2,M,y+3);d.setFillColor(242,140,30);d.rect(M+42,y,w2,4,'F');d.text(Math.round(100*v/tt)+' %',M+44+w2,y+3.2);y+=6})}
+ y+=2;H2('Cómo se calcula y fuentes');
+ T('Ruta más rápida sobre la red de carreteras del IGN (Redes de Transporte 2026). Para cada kilómetro, densidad y gravedad de los accidentes con víctimas de la DGT comparadas con la media de su tipo de vía, multiplicadas por los factores de hora y día de la semana obtenidos de los mismos datos, por la previsión meteorológica a la hora de paso (Open-Meteo) y por los avisos de AEMET. Índice = 100·(1-e^(-R/1,9)). Las vías locales sin catalogar no se incluyen. El índice es orientativo y no sustituye a la información oficial de la DGT (etraffic.dgt.es) y de AEMET (aemet.es). Consulta el estado de las carreteras antes de salir.',{s:8.5,c:[90,96,102]});
+ T('Fuentes: DGT, microdatos de accidentes con víctimas '+D.tramos.anios.join(', ')+' y Punto de Acceso Nacional (DATEX II); Instituto Geográfico Nacional, Redes de Transporte 2026 (CC BY 4.0); AEMET a través de MeteoAlarm; Open-Meteo (CC BY 4.0).',{s:8.5,c:[90,96,102]});
+ const np=d.getNumberOfPages();for(let i=1;i<=np;i++){d.setPage(i);d.setFontSize(7.5);d.setTextColor(140);d.text(san(`TravelSafe · ${R.O.n} > ${R.D.n} · página ${i} de ${np}`),Wd-M,290,{align:'right'})}
+ return d.output('blob')}
+
+/* ---------- fuentes ---------- */
+function fuentes(){const F=D.factores;
+ $('mAn').textContent=F.anios.join(', ');$('mCob').textContent=Math.round(100*(F.cobertura||1))+' %';
+ $('mRef').innerHTML='<tr><th>Tipo de vía</th><th>km en la red</th><th>Accidentes / km·año</th><th>Víctimas graves por accidente</th></tr>'+F.ref.clase.map((c,i)=>`<tr><td>${c}</td><td>${fmt(F.ref.km[i])}</td><td>${fmt(F.ref.acc_km_anio[i],2)}</td><td>${fmt(F.ref.grav[i],2)}</td></tr>`).join('');
+ $('fAct').textContent=`Incidencias DGT: ${fh(D.incidencias.pub)} · Avisos AEMET: ${fh(D.avisos.act)} · Previsión: desde ${fh(D.meteo.t0)}`;
+ const S=[['Accidentes con víctimas (microdatos)','DGT · DGT en cifras',`${fmt(F.nacc)} accidentes en vías interurbanas, ${F.anios[0]}–${F.anios.at(-1)}, con carretera, PK, hora, día y condiciones.`,'https://www.dgt.es/menusecundario/dgt-en-cifras/','s','Anual'],
+ ['Incidencias en tiempo real','DGT · Punto de Acceso Nacional (DATEX II)','Obras, cortes, retenciones, accidentes y meteorología en la vía; las mismas que muestra etraffic.','https://nap.dgt.es/','a','Cada 15 min'],
+ ['Red de carreteras de España','Instituto Geográfico Nacional · Redes de Transporte (CC BY 4.0)','Todas las carreteras catalogadas (estatales, autonómicas y provinciales) con su nombre, tipo de vía y puntos kilométricos (2026).','https://centrodedescargas.cnig.es/CentroDescargas/redes-transporte','s','Anual'],
+ ['Avisos meteorológicos','AEMET · Meteoalerta, vía MeteoAlarm','Avisos amarillos, naranjas y rojos por zona, con su inicio y fin.','https://www.aemet.es/es/eltiempo/prediccion/avisos','a','Cada hora'],
+ ['Previsión a 14 días','Open‑Meteo (CC BY 4.0)','Temperatura, lluvia, nieve, rachas, visibilidad y tipo de tiempo cada 6 horas en 169 puntos de España.','https://open-meteo.com/','a','4 veces al día'],
+ ['Cartografía base','Natural Earth · IGN','Límites, ciudades y lagos (dominio público). En la web publicada: mapa base del IGN y ortofoto PNOA.','https://www.ign.es/','s','Estable']];
+ $('fug').innerHTML=S.map(s=>`<article><h3>${esc(s[0])}</h3><p><a href="${s[3]}" target="_blank" rel="noopener">${esc(s[1])}</a></p><p>${esc(s[2])}</p><span class="md ${s[4]}">Actualización ${s[4]==='a'?'automática':'periódica'} · ${esc(s[5])}</span></article>`).join('')}
+}
+</script>
+</body>
+</html>

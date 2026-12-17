@@ -1,0 +1,65 @@
+name: Actualizar datos y publicar
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'   # incidencias DGT y avisos AEMET (GitHub puede retrasarlo unos minutos)
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      meteo:
+        description: 'Actualizar también la previsión'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: travelsafe
+  cancel-in-progress: false
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: ¿Toca la previsión? (cada 6 horas)
+        id: hora
+        run: |
+          echo "bloque=$(date -u +%Y%m%d)-$(( $(date -u +%H) / 6 ))" >> $GITHUB_OUTPUT
+      - name: Previsión guardada de este bloque de 6 horas
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: meteo.json
+          key: meteo-${{ steps.hora.outputs.bloque }}
+      - name: Descargar incidencias, avisos y (si toca) previsión
+        run: |
+          if [ "${{ steps.cache.outputs.cache-hit }}" != "true" ] || [ "${{ inputs.meteo }}" = "true" ]; then
+            python scripts/actualizar.py . --meteo
+          else
+            python scripts/actualizar.py .
+          fi
+      - name: Mantener activo el repositorio (una vez al mes)
+        if: github.event_name == 'schedule'
+        run: |
+          if [ "$(date -u +%d%H%M)" \< "010015" ]; then
+            date -u +%FT%TZ > ultima_revision.txt
+            git config user.name "travelsafe-bot"; git config user.email "actions@users.noreply.github.com"
+            git add ultima_revision.txt && git commit -m "Revisión mensual" && git push || true
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deploy
+        uses: actions/deploy-pages@v4
