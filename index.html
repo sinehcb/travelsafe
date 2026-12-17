@@ -95,8 +95,10 @@ button,input,select{font:inherit;color:inherit}
    <label class="chk"><input type="checkbox" id="cRed" checked><span class="sw" style="background:linear-gradient(90deg,#2f9e6a,#e0b52b,#d7301f)"></span>Carreteras por accidentes</label>
    <div class="ramp" id="ramp"></div><div class="rlab"><span>menos</span><span>accidentes con víctimas / km·año</span><span>más</span></div>
    <label class="chk"><input type="checkbox" id="cNeg"><span class="dot" style="background:#ff3b30"></span>Puntos negros (≥ 6 acc. en 1 km)<em id="nNeg"></em></label>
+   <details class="legd"><summary>Ver iconos por tipo de accidente</summary><div class="leg" id="legNeg"></div></details>
    <div class="grp">Tiempo real</div>
    <label class="chk"><input type="checkbox" id="cInc" checked><span class="dot" style="background:#ffcc00"></span>Incidencias DGT<em id="nInc"></em></label>
+   <details class="legd"><summary>Ver iconos por tipo de incidencia</summary><div class="leg" id="legInc"></div></details>
    <label class="chk"><input type="checkbox" id="cAv" checked><span class="dot" style="background:#ff8a00"></span>Avisos AEMET<em id="nAv"></em></label>
    <div class="grp">Meteorología</div>
    <label class="chk"><input type="checkbox" id="cMet"><span class="dot" style="background:#59a5ff"></span>Previsión en el mapa</label>
@@ -125,7 +127,7 @@ button,input,select{font:inherit;color:inherit}
 .hr{display:grid;grid-template-columns:repeat(24,1fr);gap:1px;align-items:end;height:56px}.hr i{border-radius:2px 2px 0 0;min-height:3px;cursor:help}.hr i.cur{outline:2px solid #fff;outline-offset:0}
 .hrl{display:flex;justify-content:space-between;font-size:11px;color:var(--mute)}
 .lst{list-style:none;margin:0;padding:0}.lst li{display:flex;gap:9px;padding:7px 0;border-bottom:1px solid #262d34;font-size:13px;line-height:1.35;cursor:pointer}.lst li:hover{color:var(--acc2)}
-.lst .n{flex:none;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;font-weight:800;font-size:12px;color:#111}
+.lst .n.ic{background:none;width:24px}.ph{display:flex;align-items:center;gap:8px;font-weight:700;margin:0 0 6px}.legd{margin:0 0 6px 30px}.legd summary{cursor:pointer;font-size:12px;color:var(--acc2,#f28c1e);padding:2px 0}.legd .leg{margin:6px 0 4px}.leg{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;font-size:11.5px;color:var(--mut,#9aa4ad);margin:2px 0 10px 30px}.leg span{display:flex;align-items:center;gap:6px;line-height:1.15}.leg img{flex:none}.lst .n{flex:none;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;font-weight:800;font-size:12px;color:#111}
 .lst small{display:block;color:var(--mute);font-size:12px}
 .wxs{display:flex;gap:4px;overflow-x:auto;padding-bottom:4px}.wxs div{flex:none;width:64px;background:#111519;border:1px solid var(--fpl);border-radius:8px;padding:5px;text-align:center;font-size:11.5px}.wxs b{display:block;font-size:12.5px}.wxs svg{width:26px;height:26px}
 .wxs div.w1{border-color:#e0b52b}.wxs div.w2{border-color:#f26d21}.wxs div.w3{border-color:#d7301f}
@@ -319,11 +321,15 @@ function mkMap(){
  lay.red=new RedL();lay.red.addTo(map);const neg=[];
  for(const [c,T] of G.T)if(G.byName.has(c))for(const t of T.values())if(t[1]>=6)neg.push([c,t]);
  // puntos negros (posición por PK)
- const seen=new Set();lay.neg=L.layerGroup();
- neg.forEach(([c,t])=>{const key=c+t[0];if(seen.has(key))return;seen.add(key);const p=pkPos(c,t[0]+.5);if(!p)return;
-  L.circleMarker(p,{pane:'pts',radius:4+Math.min(8,t[1]/3),color:'#fff',weight:1,fillColor:'#ff3b30',fillOpacity:.9}).bindPopup(popKm(c,t)).addTo(lay.neg)});
+ const seen=new Set(),NI=[];
+ neg.forEach(([c,t])=>{const key=c+t[0];if(seen.has(key))return;seen.add(key);const p=pkPos(c,t[0]+.5);if(!p)return;const k='a:'+accCat(t);
+  NI.push({la:p[0],lo:p[1],k,s:Math.round(20+Math.min(10,t[1]/3)),pop:()=>`<div class="ph">${icoImg(k,22)}<span>${esc(ACC_N[k.slice(2)])}</span></div>`+popKm(c,t)})});
+ NI.sort((a,b)=>a.s-b.s);lay.neg=new IconL(NI,2);
  $('nNeg').textContent=fmt(seen.size);
- lay.inc=incLayer();lay.inc.addTo(map);lay.av=avLayer();lay.av.addTo(map);lay.met=L.layerGroup();
+ {const cn={},ci={};NI.forEach(o=>cn[o.k]=1);D.incidencias.inc.forEach(i=>ci['i:'+incCat(i)]=1);
+  $('legNeg').innerHTML=Object.keys(ACC_N).filter(k=>cn['a:'+k]).map(k=>`<span>${icoImg('a:'+k,22)}${ACC_N[k]}</span>`).join('');
+  $('legInc').innerHTML=Object.keys(INC_N).filter(k=>ci['i:'+k]).map(k=>`<span>${icoImg('i:'+k,22)}${INC_N[k]}</span>`).join('')}
+ lay.inc=incLayer();lay.inc.addTo(map);iconHits();lay.av=avLayer();lay.av.addTo(map);lay.met=L.layerGroup();
  map.on('click',()=>{document.querySelectorAll('.hits').forEach(h=>h.hidden=true)});
 }
 const RedL=L.Layer.extend({op:.9,
@@ -345,13 +351,93 @@ const RedL=L.Layer.extend({op:.9,
 function pkPos(c,km){for(const ri of G.byName.get(c)||[]){const r=G.R[ri];for(let v=r.o+1;v<r.o+r.n;v++){const a=G.pk[v-1],b=G.pk[v];if(isNaN(a)||isNaN(b))continue;if((km-a)*(km-b)<=0&&a!==b){const f=(km-a)/(b-a);return[G.la[v-1]+f*(G.la[v]-G.la[v-1]),G.lo[v-1]+f*(G.lo[v]-G.lo[v-1])]}}}return null}
 function popKm(c,t){return `<h3>${esc(c)} · km ${t[0]}</h3>${fmt(t[1])} accidentes con víctimas en ${G.NY} años<br>${t[2]} fallecidos · ${t[3]} heridos hospitalizados<br>De noche: ${Math.round(100*t[4]/t[1])} % · Firme mojado: ${Math.round(100*t[5]/t[1])} %<br>Tipo más frecuente: ${esc(t[7])}`}
 
+/* ---------- iconos ---------- */
+const CAR='<path d="M.4 10.3V7.2l1.5-.7 1.7-3.1h4l2.4 3 .9.4v3.5z"/><circle cx="2.9" cy="10.6" r="1.6"/><circle cx="8.3" cy="10.6" r="1.6"/>';
+const ST='fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"';
+const cr=(t)=>`<g transform="${t}">${CAR}</g>`;
+const PIC={
+ alcance:cr('translate(0 5)')+cr('translate(12.5 5)')+`<path d="M11.4 7v4" ${ST} stroke-width="1.4"/>`,
+ frontal:'<path d="M12 .8l1 2.7 2.6-1.1-1.1 2.6 2.7 1-2.7 1 1.1 2.6-2.6-1.1-1 2.7-1-2.7-2.6 1.1 1.1-2.6-2.7-1 2.7-1-1.1-2.6 2.6 1.1z"/>'+cr('translate(0 10.5)')+cr('translate(24 10.5) scale(-1 1)'),
+ lateral:cr('translate(0 10)')+'<rect x="14.6" y="0" width="6.4" height="10.5" rx="2.2"/>'+`<path d="M17.8 12.3v3.4" ${ST} stroke-width="1.6"/>`,
+ multiple:cr('translate(0 2)')+cr('translate(12.5 2)')+cr('translate(6.3 12)'),
+ salida:`<path d="M3 23 9 1M12 23 14 1" ${ST} stroke-width="1.8"/>`+cr('translate(15 6) rotate(35) scale(.85)'),
+ vuelco:cr('translate(5.5 18.5) scale(1.2 -1.2)')+`<path d="M1.5 14.6h21" ${ST} stroke-width="1.8"/>`,
+ caida:`<g transform="rotate(-28 12 14)"><circle cx="5.5" cy="16" r="3.4" ${ST} stroke-width="1.8"/><circle cx="18.5" cy="16" r="3.4" ${ST} stroke-width="1.8"/><path d="M5.5 16 10 10h5.5l3 6M13 10l-1.4-3.6H9" ${ST} stroke-width="1.8"/></g>`,
+ atropello:`<circle cx="13" cy="3.6" r="2.4"/><path d="M13 7.5l-1.8 6.5 3.4 3.2 1 5.3M11.2 14l-3.4 7.5M12.4 9.5 8 12M13.2 9.4l4.4 1.6" ${ST} stroke-width="2.2"/>`,
+ animal:`<path d="M4 20v-7l2-2.5h8.5l2.5-4 .8-3.5M17.8 3l2.4-1.8M17.8 3 16 1M7 10.5V20M14 10.5V20M17 6.6l2.6.8" ${ST} stroke-width="2"/>`,
+ obstaculo:cr('translate(0 9)')+'<path d="M14 21l2.2-7.5 3.4-1.5 3.4 3.5V21z"/>',
+ otro:'<path d="M10.5 3h3v11h-3zM10.5 17h3v3.2h-3z"/>',
+ accidente:'<path d="M12 .8l1 2.7 2.6-1.1-1.1 2.6 2.7 1-2.7 1 1.1 2.6-2.6-1.1-1 2.7-1-2.7-2.6 1.1 1.1-2.6-2.7-1 2.7-1-1.1-2.6 2.6 1.1z"/>'+cr('translate(0 10.5)')+cr('translate(24 10.5) scale(-1 1)'),
+ obras:'<path d="M10 2.5h4l4.6 15.5H5.4zM3.5 18.5h17V21h-17z"/><path d="M8.1 9.3h7.8M6.9 13.5h10.2" stroke="#fff" stroke-width="1.6"/>',
+ estrecho:`<path d="M7 22v-9l4.5-6.5V2M17 22V2" ${ST} stroke-width="2.4"/>`,
+ alterno:`<path d="M8 21V4M4.5 7.5 8 3.5l3.5 4M16 3v17M12.5 16.5l3.5 4 3.5-4" ${ST} stroke-width="2.2"/>`,
+ retencion:cr('translate(0 8) scale(.7)')+cr('translate(8.2 8) scale(.7)')+cr('translate(16.4 8) scale(.7)'),
+ detenido:cr('translate(0 10)')+`<path d="M17.5 1.5l5 8.5h-10z" ${ST} stroke-width="1.8"/>`,
+ obstaculoI:'<path d="M2 21l3.2-8.5 5.3-2.5 3.5 4.2 4.3-1.4L22 21z"/>',
+ niebla:`<path d="M3 6h18M5 10.5h14M3 15h18M5 19.5h14" ${ST} stroke-width="2.2"/>`,
+ meteo:'<path d="M7 19h11a4.3 4.3 0 0 0 .3-8.6A6.3 6.3 0 0 0 6.1 12 3.5 3.5 0 0 0 7 19z"/>',
+ nieve:`<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5" ${ST} stroke-width="2"/>`,
+ deslizante:cr('translate(6.5 1)')+`<path d="M4 19c2-3.5 4 3.5 6 0M14 19c2-3.5 4 3.5 6 0" ${ST} stroke-width="1.8"/>`,
+ firme:`<path d="M2 17c3-7 5-7 7 0s4 7 6 0 4-7 7 0" ${ST} stroke-width="2.2"/>`,
+ aviso:'<path d="M10.5 3h3v11h-3zM10.5 17h3v3.2h-3z"/>'
+};
+const INC_N={cortado:'Carretera o calzada cortada',accidente:'Accidente',obras:'Obras',estrecho:'Carril cortado o estrechamiento',alterno:'Paso alternativo',retencion:'Retención',detenido:'Vehículo detenido o averiado',obstaculoI:'Obstáculo en la vía',animal:'Animales en la vía',niebla:'Visibilidad reducida',meteo:'Meteorología adversa',nieve:'Nieve o quitanieves',deslizante:'Hielo o calzada deslizante',firme:'Firme en mal estado',velocidad:'Limitación de velocidad',peso:'Limitación de peso',aviso:'Otros avisos'};
+const ACC_N={alcance:'Alcance',salida:'Salida de vía',lateral:'Lateral o frontolateral',frontal:'Frontal',multiple:'Colisión múltiple',vuelco:'Vuelco',caida:'Caída (moto o bici)',atropello:'Atropello',animal:'Atropello de animal',obstaculo:'Choque con obstáculo',otro:'Otro'};
+const ACC_K={'alcance':'alcance','salida de vía':'salida','frontolateral':'lateral','lateral':'lateral','frontal':'frontal','múltiple':'multiple','vuelco':'vuelco','caída':'caida','atropello':'atropello','atropello de animal':'animal','colisión con obstáculo':'obstaculo'};
+const accCat=t=>ACC_K[t[7]]||'otro';
+function incCat(i){const d=i.d||'',c=i.c||'',t=i.t||'';
+ if(isCut(i))return'cortado';
+ if(/accident/i.test(d+c)||t==='accidente')return'accidente';
+ if(/roadworks|Roadworks|maintenance|Maintenance/.test(d+c)||t==='obras')return'obras';
+ if(/singleAlternateLine/.test(d))return'alterno';
+ if(/slowTraffic|queuing|stationary|heavy/.test(d)||t==='retención')return'retencion';
+ if(/vehicleObstruction/.test(c)||/brokenDown|vehicleOn|vehicleWith/.test(d)||t==='vehículo detenido')return'detenido';
+ if(/animal/i.test(d))return'animal';
+ if(/visibility|fog|smoke/i.test(d))return'niebla';
+ if(/snow/i.test(d))return'nieve';
+ if(/ice|slippery|Ice|Slippery|black/.test(d))return'deslizante';
+ if(/roadSurface/.test(d)||t==='estado de la vía')return'firme';
+ if(/speedRestriction/.test(d)||t==='limitación de velocidad')return'velocidad';
+ if(/weightRestriction/.test(d))return'peso';
+ if(/obstruction/i.test(c+d)||t==='obstáculo')return'obstaculoI';
+ if(/lane|Lane|carriageway|Carriageway|narrow|Closure/.test(d)||t==='restricción')return'estrecho';
+ if(/poorEnvironment|weather|wind|rain|flood/i.test(c+d)||t==='meteorología')return'meteo';
+ return'aviso'}
+const SVGH=(s,b)=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${s}" height="${s}">${b}</svg>`;
+function icoSVG(k,s){
+ if(k.startsWith('a:'))return SVGH(s,`<circle cx="12" cy="12" r="11" fill="#c81e1e" stroke="#fff" stroke-width="1.6"/><g transform="translate(4.2 4.2) scale(.65)" fill="#fff" color="#fff">${PIC[k.slice(2)]}</g>`);
+ const c=k.slice(2);
+ if(c==='cortado')return SVGH(s,'<circle cx="12" cy="12" r="11" fill="#e0221b" stroke="#fff" stroke-width="1.4"/><rect x="5" y="10" width="14" height="4" fill="#fff"/>');
+ if(c==='velocidad'||c==='peso')return SVGH(s,`<circle cx="12" cy="12" r="10.4" fill="#fff" stroke="#e0221b" stroke-width="3"/><text x="12" y="${c==='peso'?16:14.6}" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="${c==='peso'?11:6.6}" text-anchor="middle" fill="#111">${c==='peso'?'t':'km/h'}</text>`);
+ return SVGH(s,`<path d="M12 1.6 23 21.6H1z" fill="#fff" stroke="#e0221b" stroke-width="2.3" stroke-linejoin="round"/><g transform="translate(6 8.4) scale(.5)" fill="#111" color="#111">${PIC[c]}</g>`)}
+const icoURL=(k,s=24)=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(icoSVG(k,s));
+const icoImg=(k,s=20)=>`<img src="${icoURL(k,s*2)}" width="${s}" height="${s}" alt="" style="display:block">`;
+const SPR=new Map();let sprT=0;
+function spr(k,s){const key=k+'|'+s;let im=SPR.get(key);if(!im){im=new Image();im.onload=()=>{clearTimeout(sprT);sprT=setTimeout(()=>IconL.on.forEach(l=>l._draw()),30)};im.src=icoURL(k,Math.round(s*Math.min(2,devicePixelRatio||1)));SPR.set(key,im)}return im}
+const IconL=L.Layer.extend({
+ initialize(items,z){this.it=items;this.z=z||1;items.forEach(o=>{o.mx=(o.lo+180)/360;o.my=.5-Math.log(Math.tan(Math.PI/4+o.la*Math.PI/360))/(2*Math.PI)})},
+ onAdd(m){this._c=L.DomUtil.create('canvas','leaflet-zoom-hide');this._c.style.pointerEvents='none';this._c.style.zIndex=this.z;m.getPane('pts').appendChild(this._c);m.on('moveend zoomend resize',this._draw,this);IconL.on.add(this);this._draw()},
+ onRemove(m){this._c.remove();m.off('moveend zoomend resize',this._draw,this);IconL.on.delete(this)},
+ _draw(){const m=this._map;if(!m)return;const c=this._c,sz=m.getSize(),dpr=Math.min(2,devicePixelRatio||1),pd=.25,W=Math.round(sz.x*(1+2*pd)),H=Math.round(sz.y*(1+2*pd));
+  const tl=m.containerPointToLayerPoint([-sz.x*pd,-sz.y*pd]).round();L.DomUtil.setPosition(c,tl);
+  c.width=W*dpr;c.height=H*dpr;c.style.width=W+'px';c.style.height=H+'px';
+  const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
+  const z=m.getZoom(),S=256*2**z,org=m.getPixelOrigin(),ox=org.x+tl.x,oy=org.y+tl.y,f=z<=5?.6:z<=6?.7:z<=7?.8:z<=8?.9:1;
+  for(const o of this.it){const s=Math.round(o.s*f),px=o.mx*S-ox,py=o.my*S-oy;if(px<-s||py<-s||px>W+s||py>H+s)continue;const im=spr(o.k,s);if(im.complete&&im.naturalWidth)x.drawImage(im,px-s/2,py-s/2,s,s)}},
+ hit(cp){const m=this._map,z=m.getZoom(),S=256*2**z,org=m.getPixelOrigin(),c0=m.containerPointToLayerPoint([0,0]),f=z<=5?.6:z<=6?.7:z<=7?.8:z<=8?.9:1;let best=null,bd=1e9;
+  for(const o of this.it){const s=o.s*f,dx=o.mx*S-org.x-c0.x-cp.x,dy=o.my*S-org.y-c0.y-cp.y,d=dx*dx+dy*dy;if(d<=(s/2+3)**2&&d<=bd){bd=d;best=o}}return best}
+});
+IconL.on=new Set();
+function iconHits(){const pick=cp=>{let r=null;for(const l of [lay.inc,lay.neg])if(l&&IconL.on.has(l)){const o=l.hit(cp);if(o){r=o;break}}return r};
+ map.on('click',e=>{const tg=e.originalEvent&&e.originalEvent.target;if(tg&&tg.closest&&tg.closest('.leaflet-marker-icon,.leaflet-popup'))return;const o=pick(e.containerPoint);if(o)L.popup({offset:[0,-o.s/2+4],maxWidth:300}).setLatLng([o.la,o.lo]).setContent(o.pop()).openOn(map)});
+ let raf=0;map.on('mousemove',e=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;map.getContainer().style.cursor=pick(e.containerPoint)?'pointer':''})})}
 /* incidencias DGT */
 const ICOL={'restricción':'#ffcc00','obras':'#ffcc00','retención':'#ff6b5b','accidente':'#ff3b30','obstáculo':'#ff8a00','vehículo detenido':'#ff8a00','meteorología':'#59a5ff','estado de la vía':'#59a5ff','limitación de velocidad':'#c9d1d9','aviso':'#c9d1d9','incidencia':'#e0b52b'};
 const DET={roadClosed:'carretera cortada',narrowLanes:'carriles estrechados',laneClosures:'carril cortado',doNotUseSpecifiedLanesOrCarriageways:'carril o calzada cortados',carriagewayClosures:'calzada cortada',roadworks:'obras',singleAlternateLineTraffic:'paso alternativo',heavy:'densa',stationaryTraffic:'tráfico detenido',queuingTraffic:'retención',slowTraffic:'tráfico lento',snowOnTheRoad:'nieve en la calzada',ice:'hielo',fog:'niebla',flooding:'inundación',accident:'accidente',vehicleOnWrongCarriageway:'vehículo en sentido contrario',brokenDownVehicle:'vehículo averiado',obstructionOnTheRoad:'obstáculo en la vía',animalsOnTheRoad:'animales en la vía',maintenanceWork:'mantenimiento',roadMaintenance:'mantenimiento',other:'otra'};
 const incTxt=i=>DET[i.d]||DET[i.c]||i.d||i.t;
 const isCut=i=>/roadClosed|carriagewayClosures/.test(i.d);
-function incLayer(){const g=L.layerGroup();D.incidencias.inc.forEach(i=>{const c=isCut(i)?'#ff3b30':ICOL[i.t]||'#e0b52b';
- L.circleMarker(i.p[0],{pane:'pts',radius:isCut(i)?5.5:3.2,color:'#111',weight:.8,fillColor:c,fillOpacity:.95}).bindPopup(`<h3>${esc(i.r)}${i.k?' · km '+fmt(i.k[0],1)+(i.k[1]!==i.k[0]?'–'+fmt(i.k[1],1):''):''}</h3>${esc(i.t)}: ${esc(incTxt(i))}<br>${esc(i.m)}${i.pr?' ('+esc(i.pr)+')':''}<br><small>Desde ${esc(i.i.replace('T',' '))} · DGT</small>`).addTo(g)});
+function incPop(i){return `<div class="ph">${icoImg('i:'+incCat(i),22)}<span>${esc(INC_N[incCat(i)])}</span></div>`+`<h3>${esc(i.r)}${i.k?' · km '+fmt(i.k[0],1)+(i.k[1]!==i.k[0]?'–'+fmt(i.k[1],1):''):''}</h3>${esc(i.t)}: ${esc(incTxt(i))}<br>${esc(i.m)}${i.pr?' ('+esc(i.pr)+')':''}<br><small>Desde ${esc(i.i.replace('T',' '))} · DGT</small>`}
+function incLayer(){const PR={cortado:3,accidente:2};const it=D.incidencias.inc.map(i=>({la:i.p[0][0],lo:i.p[0][1],k:'i:'+incCat(i),s:isCut(i)?22:20,pr:PR[incCat(i)]||0,pop:()=>incPop(i)})).sort((a,b)=>a.pr-b.pr);const g=new IconL(it,3);
  $('nInc').textContent=fmt(D.incidencias.inc.length);return g}
 /* avisos AEMET: marcador en el centro de la provincia */
 const AVC={amarillo:'#ffd400',naranja:'#ff8a00',rojo:'#ff2d20'};
@@ -388,7 +474,7 @@ function incPanel(){
  const draw=()=>{const L2=(f==='cortes'?cut:f==='ruta'&&route?route.inc:I).slice(0,150);
   $('incB').innerHTML=`<h3>Avisos AEMET vigentes · ${A.length}</h3>`+(A.length?`<ul class="lst">${A.slice().sort((a,b)=>'rojo naranja amarillo'.indexOf(a.n)-'rojo naranja amarillo'.indexOf(b.n)).map(a=>`<li data-p="${a.p}"><span class="n" style="background:${AVC[a.n]}">!</span><span>${esc(a.e)} · ${esc(a.z)}<small>${esc(D.municipios.prov[a.p]||'')} · ${fh(a.on)} → ${fh(a.ex)}</small></span></li>`).join('')}</ul>`:'<p class="hint">No hay avisos activos.</p>')+
   `<h3>Incidencias DGT activas · ${fmt(I.length)}</h3><div class="ifl"><button type="button" data-f="todas" aria-pressed="${f==='todas'}">Todas</button><button type="button" data-f="cortes" aria-pressed="${f==='cortes'}">Cortes · ${cut.length}</button>${route?`<button type="button" data-f="ruta" aria-pressed="${f==='ruta'}">En mi ruta · ${route.inc.length}</button>`:''}</div>
-  <ul class="lst">${L2.map((i,k)=>`<li data-i="${I.indexOf(i)}"><span class="n" style="background:${isCut(i)?'#ff3b30':ICOL[i.t]||'#e0b52b'}">${esc(i.t[0].toUpperCase())}</span><span>${esc(i.r)}${i.k?' km '+fmt(i.k[0],1):''} · ${esc(incTxt(i))}<small>${esc(i.m)} (${esc(i.pr)})</small></span></li>`).join('')}</ul>${L2.length>=150?'<p class="hint">Se muestran las 150 primeras; todas están en el mapa.</p>':''}<p class="hint">Actualizado: ${fh(D.incidencias.pub)} · Punto de Acceso Nacional de la DGT.</p>`;
+  <ul class="lst">${L2.map((i,k)=>`<li data-i="${I.indexOf(i)}"><span class="n ic">${icoImg('i:'+incCat(i),22)}</span><span>${esc(i.r)}${i.k?' km '+fmt(i.k[0],1):''} · ${esc(incTxt(i))}<small>${esc(i.m)} (${esc(i.pr)})</small></span></li>`).join('')}</ul>${L2.length>=150?'<p class="hint">Se muestran las 150 primeras; todas están en el mapa.</p>':''}<p class="hint">Actualizado: ${fh(D.incidencias.pub)} · Punto de Acceso Nacional de la DGT.</p>`;
   $('incB').querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{f=b.dataset.f;draw()});
   $('incB').querySelectorAll('li[data-i]').forEach(li=>li.onclick=()=>{const i=I[+li.dataset.i];map.setView(i.p[0],12)});
   $('incB').querySelectorAll('li[data-p]').forEach(li=>li.onclick=()=>{const c=pcen()[li.dataset.p];if(c)map.setView(c,8)})};
@@ -476,7 +562,7 @@ function dibujaRuta(R){if(rLay)rLay.remove();rLay=L.layerGroup().addTo(map);
  [[R.O,'A'],[R.D,'B']].forEach(([m,t])=>{L.marker([m.la,m.lo],{pane:'pts',icon:L.divIcon({className:'',iconSize:[28,28],iconAnchor:[14,14],html:`<div style="width:28px;height:28px;border-radius:50%;background:#f28c1e;border:3px solid #fff;color:#fff;font-weight:800;display:grid;place-items:center;box-shadow:0 2px 6px #000">${t}</div>`})}).bindTooltip(esc(m.n)).addTo(rLay);
   const n=t==='A'?R.P[0]:R.P[R.P.length-1];L.polyline([[m.la,m.lo],[G.la[n],G.lo[n]]],{pane:'ruta',color:'#f28c1e',weight:2,dashArray:'4 6'}).addTo(rLay)});
  R.pts.forEach((p,i)=>L.marker(p.ll,{pane:'pts',icon:L.divIcon({className:'',iconSize:[22,22],iconAnchor:[11,11],html:`<div style="width:22px;height:22px;border-radius:6px;background:#ff3b30;border:2px solid #fff;color:#fff;font-weight:800;font-size:11px;display:grid;place-items:center">${i+1}</div>`})}).bindPopup(popKm(p.c,p.x)).addTo(rLay));
- R.inc.forEach(i=>L.circleMarker(i.p[0],{pane:'pts',radius:7,color:'#fff',weight:2,fillColor:isCut(i)?'#ff3b30':'#ffcc00',fillOpacity:1}).bindPopup(`<h3>${esc(i.r)}</h3>${esc(i.t)}: ${esc(incTxt(i))}<br>${esc(i.m)}`).addTo(rLay));
+ R.inc.forEach(i=>L.marker(i.p[0],{pane:'pts',icon:L.divIcon({className:'',iconSize:[28,28],iconAnchor:[14,14],html:icoImg('i:'+incCat(i),28)})}).bindPopup(incPop(i)).addTo(rLay));
  map.fitBounds(L.latLngBounds(ll).pad(.15),{paddingTopLeft:[innerWidth>860?300:0,0],paddingBottomRight:[innerWidth>860?Math.min(440,innerWidth*.3)+20:0,0]})}
 
 const hm=m=>{m=Math.round(m);return Math.floor(m/60)+' h '+pad(m%60)+' min'};
@@ -498,7 +584,7 @@ function pinta(R){
  ${R.av.size?`<div class="sec"><h3>Avisos AEMET en tu ruta<em>${R.av.size}</em></h3><ul class="lst">${[...R.av.values()].map(a=>`<li><span class="n" style="background:${AVC[a.n]}">!</span><span>${esc(a.e)} · ${esc(a.z)}<small>${fh(a.on)} → ${fh(a.ex)}</small></span></li>`).join('')}</ul></div>`:''}
  <div class="sec"><h3>Puntos donde extremar la atención<em>${R.pts.length}</em></h3>${R.pts.length?`<ul class="lst" id="lPts">${R.pts.map((p,i)=>`<li data-i="${i}"><span class="n" style="background:#ff3b30;color:#fff">${i+1}</span><span>${esc(p.c)} · km ${p.x[0]}–${p.x[0]+1}<small>${p.x[1]} accidentes · ${p.x[2]} fallecidos · sobre todo ${esc(p.x[7])}${p.x[4]/p.x[1]>.4?' · muchos de noche':''}${p.x[5]/p.x[1]>.3?' · muchos con firme mojado':''}</small></span></li>`).join('')}</ul>`:'<p class="hint">No hay kilómetros con 3 o más accidentes en la ruta.</p>'}</div>
  ${R.zonas.length?`<div class="sec"><h3>Zonas a evitar o pasar con cautela<em>${R.zonas.length}</em></h3><ul class="lst">${R.zonas.map(z=>`<li><span class="n" style="background:#f26d21">!</span><span>${esc(z.c)}${!isNaN(z.pa)&&!isNaN(z.pb)?` · km ${fmt(Math.min(z.pa,z.pb))}–${fmt(Math.max(z.pa,z.pb))}`:''}<small>${fmt(z.d,1)} km · ${esc(z.why)} · paso hacia las ${pad(z.tm.getHours())}:${pad(z.tm.getMinutes())}</small></span></li>`).join('')}</ul></div>`:''}
- <div class="sec"><h3>Incidencias DGT en tu ruta ahora<em>${R.inc.length}</em></h3>${R.inc.length?`<ul class="lst">${R.inc.slice(0,10).map(i=>`<li><span class="n" style="background:${isCut(i)?'#ff3b30':'#ffcc00'}">${isCut(i)?'×':'!'}</span><span>${esc(i.r)}${i.k?' km '+fmt(i.k[0],1):''} · ${esc(incTxt(i))}<small>${esc(i.m)} (${esc(i.pr)})</small></span></li>`).join('')}</ul>`:'<p class="hint">Ninguna activa en este momento.</p>'}</div>
+ <div class="sec"><h3>Incidencias DGT en tu ruta ahora<em>${R.inc.length}</em></h3>${R.inc.length?`<ul class="lst">${R.inc.slice(0,10).map(i=>`<li><span class="n ic">${icoImg('i:'+incCat(i),22)}</span><span>${esc(i.r)}${i.k?' km '+fmt(i.k[0],1):''} · ${esc(incTxt(i))}<small>${esc(i.m)} (${esc(i.pr)})</small></span></li>`).join('')}</ul>`:'<p class="hint">Ninguna activa en este momento.</p>'}</div>
  <div class="sec"><h3>Llévate la ruta<em>gratis</em></h3>
   <div class="nav3"><a id="aG" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="#4fa3ff" stroke-width="2"><path d="M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>Google Maps</a><a id="aW" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="#33ccff" stroke-width="2"><path d="M5 17a8 8 0 1 1 14 0H5z"/><circle cx="9" cy="11" r=".8"/><circle cx="15" cy="11" r=".8"/></svg>Waze</a><a id="aA" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="#c9d1d9" stroke-width="2"><path d="m3 11 18-8-8 18-2-8z"/></svg>Apple Maps</a><a id="aT" href="#" role="button" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="#ff4f4f" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 9h8M12 9v8"/></svg>TomTom</a></div>
   <div class="ttb" id="ttBox" hidden><a class="btn" id="aT1" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:8px">Abrir en TomTom GO Expert</a><div class="files"><a class="btn ghost" id="aT3" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Ruta completa (MyDrive)</a><button class="btn ghost" type="button" id="aT2">Fichero GPX</button></div>
