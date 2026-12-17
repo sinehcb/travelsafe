@@ -47,7 +47,7 @@ button,input,select{font:inherit;color:inherit}
   <button type="button" class="nb" data-p="pViaje" aria-pressed="true"><svg class="ic" viewBox="0 0 24 24"><path d="M5 21 9 3M19 21 15 3M12 5v2M12 11v2M12 17v2"/></svg><span>Mi viaje</span></button>
   <button type="button" class="nb" data-p="pCapas" aria-pressed="true"><svg class="ic" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></svg><span>Capas</span></button>
   <button type="button" class="nb" data-p="pInc" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/></svg><span>Incidencias y avisos</span></button>
-  <button type="button" class="nb" data-go="fuentes"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg><span>Fuentes y método</span></button>
+  <button type="button" class="nb" data-go="fuentes"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg><span>Fuentes</span></button>
  </div>
 </nav>
 
@@ -177,18 +177,9 @@ button,input,select{font:inherit;color:inherit}
 .foot{font-size:12.5px;color:var(--mute);margin-top:18px}
 </style>
 <section class="fu" id="fuentes"><div class="in2">
- <h2>Fuentes y método</h2>
+ <h2>Fuentes</h2>
  <p class="hint" id="fAct" style="font-size:13px"></p>
  <div class="fug" id="fug"></div>
- <details class="met" id="met"><summary style="cursor:pointer;font-weight:700;color:#fff;min-height:40px;display:flex;align-items:center">Cómo se calcula el índice de riesgo</summary>
-  <h3>1. Ruta</h3><p>Ruta más rápida sobre la red de carreteras del Instituto Geográfico Nacional (Redes de Transporte, 2026): estatales, autonómicas y provinciales catalogadas, unos 188.000 km de calzada con sus puntos kilométricos. Velocidades medias por tipo de vía: autopista de peaje 110 km/h, autovía 105, multicarril 90, convencional principal 80, de segundo orden 70 y de tercer orden 60. El tramo desde el centro del municipio hasta la carretera más cercana se estima en línea recta a 50 km/h.</p>
-  <h3>2. Siniestralidad de cada kilómetro</h3><p>Los accidentes con víctimas de la DGT de los años <span id="mAn"></span> se sitúan en su carretera y punto kilométrico; el <span id="mCob"></span> de los accidentes interurbanos cae en carreteras de la red. Para cada kilómetro de la ruta se calcula su densidad de accidentes (accidentes / km·año) y se compara con la media de su tipo de vía en toda España. También se calcula su gravedad: fallecidos y heridos hospitalizados a 30 días por accidente, comparados con la media de su tipo de vía.</p>
-  <table id="mRef"></table>
-  <h3>3. Momento del viaje</h3><p>A cada kilómetro se le asigna la hora real de paso según la hora de salida. Los datos de la DGT muestran que la gravedad de los accidentes cambia con la hora y el día. De madrugada, cada accidente produce hasta un 60 % más de víctimas graves que la media; en sábado y domingo, un 25‑35 % más. Esos factores multiplican el riesgo de cada tramo.</p>
-  <h3>4. Meteorología, avisos e incidencias</h3><p>En cada tramo se aplica la previsión de su hora de paso (Open‑Meteo, cada 6 horas): lluvia ×1,3 a ×2,0, nieve ×2,2 a ×2,8, niebla o visibilidad menor de 1 km ×1,7 a ×2,2, rachas fuertes ×1,2 a ×1,5 y riesgo de hielo ×1,3. Son factores tomados de la literatura de seguridad vial. Los avisos vigentes de AEMET en las provincias que se cruzan suman ×1,2 (amarillo), ×1,6 (naranja) o ×2,5 (rojo). Las incidencias activas de la DGT en la ruta se señalan, y los cortes de carretera se marcan como zonas a evitar.</p>
-  <h3>5. Índice 0‑100</h3><p>R es la media ponderada por longitud de (densidad relativa × gravedad relativa × factor horario × factor meteorológico × factor de aviso). R = 1 equivale a recorrer una vía con la siniestralidad media de su tipo, en un día laborable a media tarde y con buen tiempo. Índice = 100 × (1 − e<sup>−R/1,9</sup>). Bajo &lt; 25, Moderado 25‑45, Elevado 45‑65, Alto 65‑80 y Muy alto &gt; 80.</p>
-  <p class="warn">Limitaciones de esta versión: todavía no se usa la IMD de los aforos, así que la densidad de accidentes también refleja cuánto tráfico hay en cada vía. Las vías locales sin catalogar y las calles no están en la red de rutas. El índice es orientativo, no predice accidentes y no sustituye a la información oficial de la DGT y de AEMET.</p>
- </details>
  <p class="foot">TravelSafe · iAcere. Datos: DGT (microdatos de accidentes con víctimas y Punto de Acceso Nacional), Instituto Geográfico Nacional (Redes de Transporte, CC BY 4.0), AEMET vía MeteoAlarm, Open‑Meteo (CC BY 4.0), Natural Earth.</p>
 </div></section>
 
@@ -227,7 +218,7 @@ function init(){
  MUN=D.municipios.m.map(m=>({n:m[0],p:m[1],la:m[2],lo:m[3],k:norm(m[0])}));
  buildGraph();mkMap();capas();incPanel();fuentes();formInit();
  $('load').hidden=true;
- if(PUB){document.querySelector('#bsw [data-b=ign]').click();$('met').hidden=true}
+ if(PUB){document.querySelector('#bsw [data-b=ign]').click()}
 }
 
 /* ---------- red y grafo ---------- */
@@ -366,7 +357,7 @@ function capas(){
   $('bhint').textContent=b.dataset.b!=='vec'&&inSandbox?'El mapa del IGN y la ortofoto PNOA se ven en la web publicada; en esta vista previa de Claude no se pueden cargar mapas externos.':''});
  document.querySelectorAll('.nb[data-p]').forEach(b=>b.onclick=()=>{const p=$(b.dataset.p),o=p.hidden;p.hidden=!o;b.setAttribute('aria-pressed',o);if(b.dataset.p==='pInc'&&o){$('pCapas').hidden=true;document.querySelector('.nb[data-p=pCapas]').setAttribute('aria-pressed',false)}});
  document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{$(b.dataset.x).hidden=true;document.querySelector(`.nb[data-p=${b.dataset.x}]`).setAttribute('aria-pressed',false)});
- document.querySelector('.nb[data-go]').onclick=()=>{$('fuentes').scrollIntoView({behavior:'smooth'});$('met').open=true};
+ document.querySelector('.nb[data-go]').onclick=()=>{$('fuentes').scrollIntoView({behavior:'smooth'})};
 }
 function incPanel(){
  const I=D.incidencias.inc,cut=I.filter(isCut),A=D.avisos.av;let f='todas';
@@ -637,8 +628,6 @@ function pdf(R){const {jsPDF}=window.jspdf;const d=new jsPDF({unit:'mm',format:'
 
 /* ---------- fuentes ---------- */
 function fuentes(){const F=D.factores;
- $('mAn').textContent=F.anios.join(', ');$('mCob').textContent=Math.round(100*(F.cobertura||1))+' %';
- $('mRef').innerHTML='<tr><th>Tipo de vía</th><th>km en la red</th><th>Accidentes / km·año</th><th>Víctimas graves por accidente</th></tr>'+F.ref.clase.map((c,i)=>`<tr><td>${c}</td><td>${fmt(F.ref.km[i])}</td><td>${fmt(F.ref.acc_km_anio[i],2)}</td><td>${fmt(F.ref.grav[i],2)}</td></tr>`).join('');
  $('fAct').textContent=`Incidencias DGT: ${fh(D.incidencias.pub)} · Avisos AEMET: ${fh(D.avisos.act)} · Previsión: desde ${fh(D.meteo.t0)}`;
  const S=[['Accidentes con víctimas (microdatos)','DGT · DGT en cifras',`${fmt(F.nacc)} accidentes en vías interurbanas, ${F.anios[0]}–${F.anios.at(-1)}, con carretera, PK, hora, día y condiciones.`,'https://www.dgt.es/menusecundario/dgt-en-cifras/','s','Anual'],
  ['Incidencias en tiempo real','DGT · Punto de Acceso Nacional (DATEX II)','Obras, cortes, retenciones, accidentes y meteorología en la vía; las mismas que muestra etraffic.','https://nap.dgt.es/','a','Cada 15 min'],

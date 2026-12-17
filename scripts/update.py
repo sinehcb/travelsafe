@@ -1,13 +1,8 @@
-"""Actualización automática de TravelSafe (la lanza GitHub Actions).
-  python scripts/actualizar.py <carpeta_web> [--meteo]
-Escribe incidencias.json (DGT, Punto de Acceso Nacional, DATEX II v3.7), avisos.json (AEMET vía MeteoAlarm)
-y, con --meteo, meteo.json (Open-Meteo, 14 días cada 6 h en la malla de puntos de meteo.json).
-Si una fuente falla deja el fichero anterior y termina con error para que el aviso salga en Actions."""
 import sys, os, json, re, time, datetime, urllib.request, xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from zonas_aemet import prov
 OUT = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith('--') else '.'
-UA = {'User-Agent': 'TravelSafe/1.0 (+https://github.com/sinehcb/travelsafe)'}
+UA = {'User-Agent': 'Mozilla/5.0'}
 def get(u, t=120):
     for k in range(4):
         try:

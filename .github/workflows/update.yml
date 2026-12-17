@@ -1,14 +1,14 @@
-name: Actualizar datos y publicar
+name: update
 
 on:
   schedule:
-    - cron: '*/15 * * * *'   # incidencias DGT y avisos AEMET (GitHub puede retrasarlo unos minutos)
+    - cron: '*/15 * * * *'
   push:
     branches: [main]
   workflow_dispatch:
     inputs:
       meteo:
-        description: 'Actualizar también la previsión'
+        description: 'meteo'
         type: boolean
         default: true
 
@@ -32,30 +32,30 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: ¿Toca la previsión? (cada 6 horas)
+      - name: slot
         id: hora
         run: |
           echo "bloque=$(date -u +%Y%m%d)-$(( $(date -u +%H) / 6 ))" >> $GITHUB_OUTPUT
-      - name: Previsión guardada de este bloque de 6 horas
+      - name: cache
         id: cache
         uses: actions/cache@v4
         with:
           path: meteo.json
           key: meteo-${{ steps.hora.outputs.bloque }}
-      - name: Descargar incidencias, avisos y (si toca) previsión
+      - name: data
         run: |
           if [ "${{ steps.cache.outputs.cache-hit }}" != "true" ] || [ "${{ inputs.meteo }}" = "true" ]; then
-            python scripts/actualizar.py . --meteo
+            python scripts/update.py . --meteo
           else
-            python scripts/actualizar.py .
+            python scripts/update.py .
           fi
-      - name: Mantener activo el repositorio (una vez al mes)
+      - name: keepalive
         if: github.event_name == 'schedule'
         run: |
           if [ "$(date -u +%d%H%M)" \< "010015" ]; then
             date -u +%FT%TZ > ultima_revision.txt
             git config user.name "travelsafe-bot"; git config user.email "actions@users.noreply.github.com"
-            git add ultima_revision.txt && git commit -m "Revisión mensual" && git push || true
+            git add ultima_revision.txt && git commit -m "update" && git push || true
           fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

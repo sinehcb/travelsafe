@@ -1,4 +1,3 @@
-# Zona de aviso de AEMET (nombre) -> índice de provincia (código INE - 1) por palabras clave
 import unicodedata
 def n(s): return ''.join(c for c in unicodedata.normalize('NFD',s.lower()) if unicodedata.category(c)!='Mn')
 K={0:['alava','araba'],1:['albacete','alcaraz','hellin'],2:['alicante','alacant','litoral norte de alicante','litoral sur de alicante'],3:['almeria','poniente y almeria','levante almeriense','valle del almanzora'],4:['avila','gredos'],5:['badajoz','vegas del guadiana','barros y serena'],
