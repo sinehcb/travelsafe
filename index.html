@@ -212,8 +212,8 @@ let D={},map,G,MUN=[],lay={},route=null,baseL={};
 /* ---------- carga ---------- */
 const FILES=['red.bin','tramos','factores','incidencias','avisos','meteo','municipios','base','cartografia'];
 let done=0;
-const VIVO={incidencias:1,avisos:1,meteo:1},VER=Math.floor(Date.now()/3e5);
-Promise.all(FILES.map(f=>fetch((f.includes('.')?f:f+'.json')+(VIVO[f]?'?v='+VER:'')).then(r=>{if(!r.ok)throw new Error(f);return f.includes('.')?r.arrayBuffer():r.json()}).then(j=>{done++;$('loadT').textContent=`Cargando datos… ${done} de ${FILES.length}`;D[f.split('.')[0]]=j})))
+const VIVO={incidencias:1,avisos:1,meteo:1},VER=Math.floor(Date.now()/3e5),BUILD='20261217-1145';
+Promise.all(FILES.map(f=>fetch((f.includes('.')?f:f+'.json')+'?v='+(VIVO[f]?VER:BUILD)).then(r=>{if(!r.ok)throw new Error(f);return f.includes('.')?r.arrayBuffer():r.json()}).then(j=>{done++;$('loadT').textContent=`Cargando datos… ${done} de ${FILES.length}`;D[f.split('.')[0]]=j})))
 .then(init).catch(e=>{$('loadT').textContent='No se han podido cargar los datos ('+e.message+'). Recarga la página.'});
 
 function init(){
