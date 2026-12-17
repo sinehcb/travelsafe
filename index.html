@@ -608,7 +608,7 @@ function pinta(R){
  if(innerWidth<=860)$('res').scrollIntoView({behavior:'smooth'});
 }
 function tomtom(R){const la=R.D.la.toFixed(5),lo=R.D.lo.toFixed(5),ua=navigator.userAgent;
- if(/Android/i.test(ua))return`intent://${la},${lo}?q=${la},${lo}#Intent;scheme=geo;package=com.tomtom.gplay.navapp;S.browser_fallback_url=${encodeURIComponent('https://play.google.com/store/apps/details?id=com.tomtom.gplay.navapp')};end`;
+ if(/Android/i.test(ua))return`intent://0,0?q=${la},${lo}(${encodeURIComponent(R.D.n)})#Intent;scheme=geo;package=com.tomtom.gplay.navapp;S.browser_fallback_url=${encodeURIComponent('https://play.google.com/store/apps/details?id=com.tomtom.gplay.navapp')};end`;
  if(/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1))return`tomtomgo://x-callback-url/navigate?destination=${la},${lo}`;
  return'https://plan.tomtom.com/'}
 function tarjetasWx(W,tit,dep){if(!W||!W.length)return'';const dk=ymd(dep);
@@ -623,7 +623,7 @@ function mydrive(R){const {cum}=puntosRuta(R,1),T=cum.at(-1);
  const c=x=>x<0?'~F'+(-x).toFixed(5):x.toFixed(5),nm=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9 ]/g,'').trim().replace(/ +/g,'_');
  const pt=(la,lo,t)=>`h~V${c(la)}~J${c(lo)}`+(t?`~Vaddr~J${nm(t)}`:'');
  const mid=[];let last=0;for(let q=1;q<R.P.length-1;q++){const v=R.P[q],r=G.R[G.rd[v]];if(r.k<3||v===r.o||v===r.o+r.n-1||G.rd[R.P[q-1]]!==G.rd[v]||G.rd[R.P[q+1]]!==G.rd[v])continue;
-  if(cum[q]-last>=40&&cum[q]>=8&&T-cum[q]>=8&&mid.length<8){mid.push(pt(G.la[v],G.lo[v]));last=cum[q]}}
+  if(cum[q]-last>=40&&cum[q]>=8&&T-cum[q]>=8&&hav(G.la[v],G.lo[v],R.D.la,R.D.lo)>=10&&hav(G.la[v],G.lo[v],R.O.la,R.O.lo)>=10&&mid.length<8){mid.push(pt(G.la[v],G.lo[v]));last=cum[q]}}
  const L0=[pt(R.O.la,R.O.lo,R.O.n),...mid,pt(R.D.la,R.D.lo,R.D.n)];
  return`https://plan.tomtom.com/es/route/plan?p=${((R.O.la+R.D.la)/2).toFixed(4)},${((R.O.lo+R.D.lo)/2).toFixed(4)},7z&r=(costModel:FASTEST,routingProvider:GLOBAL,sorted:(${L0.join(',')}),travelMode:CAR)`}
 function gmaps(R,paradas){const {cum}=puntosRuta(R,1);let W=[];
@@ -762,6 +762,7 @@ function fuentes(){const F=D.factores;
  ['Red de carreteras de España','Instituto Geográfico Nacional · Redes de Transporte (CC BY 4.0)','Todas las carreteras catalogadas (estatales, autonómicas y provinciales) con su nombre, tipo de vía y puntos kilométricos (2026).','https://centrodedescargas.cnig.es/CentroDescargas/redes-transporte','s','Anual'],
  ['Avisos meteorológicos','AEMET · Meteoalerta, vía MeteoAlarm','Avisos amarillos, naranjas y rojos por zona, con su inicio y fin.','https://www.aemet.es/es/eltiempo/prediccion/avisos','a','Cada hora'],
  ['Previsión a 14 días','Open‑Meteo (CC BY 4.0)','Temperatura, lluvia, nieve, rachas, visibilidad y tipo de tiempo cada 6 horas en 169 puntos de España.','https://open-meteo.com/','a','4 veces al día'],
+ ['Municipios','Instituto Geográfico Nacional · Poblaciones (CC BY 4.0)','Situación de la capital de cada municipio, que se usa como origen y destino del viaje (IGR_POBLACIONES 2024, scne.es).','https://www.ign.es/','s','Anual'],
  ['Cartografía base','Natural Earth · IGN','Límites, ciudades y lagos (dominio público). En la web publicada: mapa base del IGN y ortofoto PNOA.','https://www.ign.es/','s','Estable']];
  $('fug').innerHTML=S.map(s=>`<article><h3>${esc(s[0])}</h3><p><a href="${s[3]}" target="_blank" rel="noopener">${esc(s[1])}</a></p><p>${esc(s[2])}</p><span class="md ${s[4]}">Actualización ${s[4]==='a'?'automática':'periódica'} · ${esc(s[5])}</span></article>`).join('')}
 }
