@@ -208,10 +208,10 @@ const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','di
 let D={},map,G,MUN=[],lay={},route=null,baseL={};
 
 /* ---------- carga ---------- */
-const FILES=['red','tramos','factores','incidencias','avisos','meteo','municipios','base','cartografia'];
+const FILES=['red.bin','tramos','factores','incidencias','avisos','meteo','municipios','base','cartografia'];
 let done=0;
 const VIVO={incidencias:1,avisos:1,meteo:1},VER=Math.floor(Date.now()/3e5);
-Promise.all(FILES.map(f=>fetch(f+'.json'+(VIVO[f]?'?v='+VER:'')).then(r=>{if(!r.ok)throw new Error(f);return r.json()}).then(j=>{done++;$('loadT').textContent=`Cargando datos… ${done} de ${FILES.length}`;D[f]=j})))
+Promise.all(FILES.map(f=>fetch((f.includes('.')?f:f+'.json')+(VIVO[f]?'?v='+VER:'')).then(r=>{if(!r.ok)throw new Error(f);return f.includes('.')?r.arrayBuffer():r.json()}).then(j=>{done++;$('loadT').textContent=`Cargando datos… ${done} de ${FILES.length}`;D[f.split('.')[0]]=j})))
 .then(init).catch(e=>{$('loadT').textContent='No se han podido cargar los datos ('+e.message+'). Recarga la página.'});
 
 function init(){
@@ -225,33 +225,48 @@ function init(){
 const SPD=[110,105,90,80,70,60];
 function hav(a,b,c,d){const R=6371,dl=(c-a)*Math.PI/180,dn=(d-b)*Math.PI/180,x=Math.sin(dl/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
 function buildGraph(){
- const NM=D.red.nombres;const R=D.red.r.map(([ci,k,d,pk])=>{const s=[];let la=0,lo=0;for(let i=0;i<d.length;i+=2){la+=d[i];lo+=d[i+1];const p=pk?pk[i/2]:-1;s.push([la/1e4,lo/1e4,p>=0?p/10:null])}return{c:NM[ci],k,s}});D.red.r=R;
- let n=0;const off=[];R.forEach(r=>{off.push(n);n+=r.s.length});
- const la=new Float64Array(n),lo=new Float64Array(n),pk=new Float64Array(n),rd=new Int32Array(n);
- R.forEach((r,ri)=>r.s.forEach((p,vi)=>{const i=off[ri]+vi;la[i]=p[0];lo[i]=p[1];pk[i]=p[2]??NaN;rd[i]=ri}));
- const adj=Array.from({length:n},()=>[]);
- const add=(a,b,w)=>{adj[a].push(b,w);adj[b].push(a,w)};
- R.forEach((r,ri)=>{for(let v=1;v<r.s.length;v++){const a=off[ri]+v-1,b=a+1,d=hav(la[a],lo[a],la[b],lo[b]);add(a,b,d/SPD[r.k]*60)}});
- D.red.cx.forEach(([a,b,c,d])=>{const i=off[a]+b,j=off[c]+d;add(i,j,hav(la[i],lo[i],la[j],lo[j])+.15)});
- // componente principal
- const comp=new Int32Array(n).fill(-1);let best=0,bc=0,cid=0;
- for(let s=0;s<n;s++){if(comp[s]>=0)continue;let st=[s],k=0;comp[s]=cid;while(st.length){const x=st.pop();k++;const A=adj[x];for(let q=0;q<A.length;q+=2){if(comp[A[q]]<0){comp[A[q]]=cid;st.push(A[q])}}}if(k>bc){bc=k;best=cid}cid++}
- const grid=new Map();for(let i=0;i<n;i++){if(comp[i]!==best)continue;const k=Math.round(la[i]*10)+'_'+Math.round(lo[i]*10);(grid.get(k)||grid.set(k,[]).get(k)).push(i)}
- const byName=new Map();R.forEach((r,i)=>{(byName.get(r.c)||byName.set(r.c,[]).get(r.c)).push(i)});
- G={n,la,lo,pk,rd,adj,off,grid,R,byName};
- // accidentes por carretera y km
+ const buf=D.red,u=new Uint8Array(buf),dv=new DataView(buf),nR=dv.getUint32(4,true),n=dv.getUint32(8,true),nC=dv.getUint32(12,true),nb=dv.getUint32(16,true);
+ let p=20;const NM=new TextDecoder().decode(u.subarray(p,p+nb)).split('\n');p+=nb;
+ const vu=()=>{let x=0,m=1,b;do{b=u[p++];x+=(b&127)*m;m*=128}while(b&128);return x},zz=x=>x&1?-(x+1)/2:x/2;
+ const R=new Array(nR),main=new Uint8Array(nR),rd=new Int32Array(n);let o=0;
+ for(let i=0;i<nR;i++){const c=vu(),km=vu(),len=vu();R[i]={c:NM[c],k:km>>1,o,n:len};main[i]=km&1;rd.fill(i,o,o+len);o+=len}
+ const la=new Float64Array(n),lo=new Float64Array(n),pk=new Float64Array(n);
+ {let a=0,b=0;for(let i=0;i<n;i++){a+=zz(vu());b+=zz(vu());la[i]=a/1e4;lo[i]=b/1e4}}
+ {let q=0;for(let i=0;i<n;i++){const x=vu();if(x===0)pk[i]=NaN;else{q+=zz(x-1);pk[i]=q/10}}}
+ const ea=new Int32Array(nC),eb=new Int32Array(nC);{let a=0;for(let j=0;j<nC;j++){a+=vu();ea[j]=a;eb[j]=a+zz(vu())}}
+ // grafo CSR
+ const deg=new Int32Array(n+1);
+ for(const r of R)for(let v=r.o+1;v<r.o+r.n;v++){deg[v]++;deg[v-1]++}
+ for(let j=0;j<nC;j++){deg[ea[j]]++;deg[eb[j]]++}
+ const ao=new Int32Array(n+1);for(let i=0;i<n;i++)ao[i+1]=ao[i]+deg[i];
+ const fp=ao.slice(0,n),av=new Int32Array(ao[n]),aw=new Float32Array(ao[n]);
+ const add=(a,b,w)=>{av[fp[a]]=b;aw[fp[a]++]=w;av[fp[b]]=a;aw[fp[b]++]=w};
+ for(const r of R){const sp=SPD[r.k];for(let v=r.o+1;v<r.o+r.n;v++)add(v-1,v,hav(la[v-1],lo[v-1],la[v],lo[v])/sp*60)}
+ for(let j=0;j<nC;j++){const a=ea[j],b=eb[j];add(a,b,hav(la[a],lo[a],la[b],lo[b])+.15)}
+ // rejilla (solo componente principal)
+ const grid=new Map();for(let ri=0;ri<nR;ri++){if(!main[ri])continue;const r=R[ri];for(let i=r.o;i<r.o+r.n;i++){const k=gk(la[i],lo[i]);const L0=grid.get(k);L0?L0.push(i):grid.set(k,[i])}}
+ const byName=new Map();R.forEach((r,i)=>{const L0=byName.get(r.c);L0?L0.push(i):byName.set(r.c,[i])});
+ // proyección para dibujar
+ const mx=new Float64Array(n),my=new Float64Array(n);for(let i=0;i<n;i++){mx[i]=(lo[i]+180)/360;my[i]=.5-Math.log(Math.tan(Math.PI/4+la[i]*Math.PI/360))/(2*Math.PI)}
+ G={n,la,lo,pk,rd,ao,av,aw,grid,R,byName,mx,my};
  G.T=new Map(Object.entries(D.tramos.t).map(([c,v])=>[c,new Map(v.map(x=>[x[0],x]))]));
  G.NY=D.tramos.anios.length;
+ const gc=new Uint8Array(n).fill(255);
+ for(const r of G.R){const T=G.T.get(r.c),wg=r.k<=1?0:r.k<=3?1:2;for(let v=r.o+1;v<r.o+r.n;v++){let x=0;const a=pk[v-1],b=pk[v];
+  if(T&&!isNaN(a)&&!isNaN(b)){const k0=Math.floor(Math.min(a,b)),k1=Math.floor(Math.max(a,b));let m=0,c=0;for(let k=k0;k<=k1;k++){const t=T.get(k);if(t)m+=t[1];c++}x=m/c/G.NY}
+  gc[v]=wg*5+rcls(x)}}
+ G.gc=gc;
 }
+const gk=(la,lo)=>(Math.round(la*10)+1000)*10000+Math.round(lo*10)+1000;
 function nearest(la0,lo0){let best=-1,bd=1e9,hit=-1;const cx=Math.round(la0*10),cy=Math.round(lo0*10);
- for(let r=0;r<=15;r++){for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;const L=G.grid.get((cx+dx)+'_'+(cy+dy));if(!L)continue;for(const i of L){const d=hav(la0,lo0,G.la[i],G.lo[i]);if(d<bd){bd=d;best=i}}}
+ for(let r=0;r<=15;r++){for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;const L=G.grid.get((cx+dx+1000)*10000+cy+dy+1000);if(!L)continue;for(const i of L){const d=hav(la0,lo0,G.la[i],G.lo[i]);if(d<bd){bd=d;best=i}}}
   if(best>=0&&hit<0)hit=r;if(hit>=0&&r>=hit+1)break}
  return[best,bd]}
 function dijkstra(s,t){
  const dist=new Float64Array(G.n).fill(Infinity),prev=new Int32Array(G.n).fill(-1);dist[s]=0;
  const H=[[0,s]];const push=x=>{H.push(x);let i=H.length-1;while(i>0){const p=(i-1)>>1;if(H[p][0]<=H[i][0])break;[H[p],H[i]]=[H[i],H[p]];i=p}};
  const pop=()=>{const top=H[0],last=H.pop();if(H.length){H[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<H.length&&H[l][0]<H[m][0])m=l;if(r<H.length&&H[r][0]<H[m][0])m=r;if(m===i)break;[H[m],H[i]]=[H[i],H[m]];i=m}}return top};
- while(H.length){const [d,u]=pop();if(u===t)break;if(d>dist[u])continue;const A=G.adj[u];for(let q=0;q<A.length;q+=2){const v=A[q],nd=d+A[q+1];if(nd<dist[v]){dist[v]=nd;prev[v]=u;push([nd,v])}}}
+ while(H.length){const [d,u]=pop();if(u===t)break;if(d>dist[u])continue;for(let q=G.ao[u],qe=G.ao[u+1];q<qe;q++){const v=G.av[q],nd=d+G.aw[q];if(nd<dist[v]){dist[v]=nd;prev[v]=u;push([nd,v])}}}
  if(!isFinite(dist[t]))return null;const P=[];for(let x=t;x>=0;x=prev[x])P.push(x);return P.reverse()}
 
 /* ---------- meteorología (malla de 6 h) ---------- */
@@ -288,28 +303,21 @@ function mkMap(){
  const cv=L.canvas({padding:.5});
  map.createPane('base').style.zIndex=200;map.createPane('red').style.zIndex=410;map.createPane('ruta').style.zIndex=450;map.createPane('pts').style.zIndex=620;
  const B=D.base,C=D.cartografia;
- baseL.vec=L.layerGroup([
+ const mkVec=()=>L.layerGroup([
   L.geoJSON({type:'FeatureCollection',features:B.world.concat(B.nb).map(x=>({type:'Feature',geometry:x.g}))},{pane:'base',renderer:cv,style:{color:'#2a3138',weight:.6,fillColor:'#1a1f24',fillOpacity:1},interactive:false}),
   L.geoJSON({type:'FeatureCollection',features:B.ccaa.map(x=>({type:'Feature',geometry:x.g}))},{pane:'base',renderer:cv,style:{color:'#3a434c',weight:.9,fillColor:'#20262c',fillOpacity:1},interactive:false}),
   L.geoJSON({type:'FeatureCollection',features:B.prov.map(x=>({type:'Feature',geometry:x.g}))},{pane:'base',renderer:cv,style:{color:'#2f363d',weight:.5,dashArray:'3 3'},interactive:false}),
   L.geoJSON({type:'FeatureCollection',features:C.urb.map(g=>({type:'Feature',geometry:g}))},{pane:'base',renderer:cv,style:{stroke:false,fillColor:'#2c333a',fillOpacity:1},interactive:false}),
   L.geoJSON({type:'FeatureCollection',features:C.lagos.map(g=>({type:'Feature',geometry:g}))},{pane:'base',renderer:cv,style:{stroke:false,fillColor:'#12202a',fillOpacity:1},interactive:false})
- ]).addTo(map);
+ ]);baseL.mk=mkVec;baseL.vec=PUB?null:mkVec().addTo(map);
  const pobs=L.layerGroup(C.pob.filter(p=>p[1]>35.5&&p[1]<44&&p[2]>-9.6&&p[2]<4.5).map(p=>L.marker([p[1],p[2]],{interactive:false,pane:'pts',icon:L.divIcon({className:'',html:`<span class="lab${p[4]<=2?' big':''}">${esc(p[0])}</span>`,iconSize:[0,0]})})));
  const showP=()=>map.getZoom()>=6?pobs.addTo(map):pobs.remove();map.on('zoomend',showP);showP();
  baseL.ign=L.tileLayer('https://www.ign.es/wmts/ign-base?service=WMTS&request=GetTile&version=1.0.0&Format=image/jpeg&layer=IGNBaseTodo&style=default&tilematrixset=GoogleMapsCompatible&TileMatrix={z}&TileRow={y}&TileCol={x}',{maxZoom:17,attribution:'CC BY 4.0 scne.es',pane:'base'});
  baseL.sat=L.tileLayer('https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{-y}.jpeg',{maxZoom:19,attribution:'PNOA CC BY 4.0 scne.es',pane:'base'});
  map.attributionControl.setPrefix(false).addAttribution('DGT · IGN · AEMET · Open‑Meteo · Natural Earth');
  // red por siniestralidad
- const ref=D.factores.ref.acc_km_anio;lay.red=L.layerGroup();const red2=L.layerGroup();let neg=[];
- G.R.forEach(r=>{const T=G.T.get(r.c);let cur=null,cc=-1;
-  for(let v=1;v<r.s.length;v++){const a=r.s[v-1],b=r.s[v];let x=0;
-   if(T&&a[2]!=null&&b[2]!=null){const k0=Math.floor(Math.min(a[2],b[2])),k1=Math.floor(Math.max(a[2],b[2]));let n=0,c=0;for(let k=k0;k<=k1;k++){const t=T.get(k);if(t)n+=t[1];c++}x=n/c/G.NY}
-   const cl=rcls(x);if(cl!==cc){if(cur)(r.k<=3?lay.red:red2).addLayer(cur);cur=L.polyline([[a[0],a[1]]],{pane:'red',renderer:cv,color:RC[cl],weight:r.k<=1?3:r.k<=3?2:1.2,opacity:.9,interactive:false});cc=cl}
-   cur.addLatLng([b[0],b[1]])}
-  if(cur)(r.k<=3?lay.red:red2).addLayer(cur)});
+ lay.red=new RedL();lay.red.addTo(map);const neg=[];
  for(const [c,T] of G.T)if(G.byName.has(c))for(const t of T.values())if(t[1]>=6)neg.push([c,t]);
- lay.red.addLayer(red2);lay.red2=red2;const zr=()=>{if(map.getZoom()>=8){if(!lay.red.hasLayer(red2))lay.red.addLayer(red2)}else lay.red.removeLayer(red2)};map.on('zoomend',zr);zr();lay.red.addTo(map);
  // puntos negros (posición por PK)
  const seen=new Set();lay.neg=L.layerGroup();
  neg.forEach(([c,t])=>{const key=c+t[0];if(seen.has(key))return;seen.add(key);const p=pkPos(c,t[0]+.5);if(!p)return;
@@ -318,7 +326,23 @@ function mkMap(){
  lay.inc=incLayer();lay.inc.addTo(map);lay.av=avLayer();lay.av.addTo(map);lay.met=L.layerGroup();
  map.on('click',()=>{document.querySelectorAll('.hits').forEach(h=>h.hidden=true)});
 }
-function pkPos(c,km){for(const ri of G.byName.get(c)||[]){const r=G.R[ri];const s=r.s;for(let v=1;v<s.length;v++){const a=s[v-1][2],b=s[v][2];if(a==null||b==null)continue;if((km-a)*(km-b)<=0&&a!==b){const f=(km-a)/(b-a);return[s[v-1][0]+f*(s[v][0]-s[v-1][0]),s[v-1][1]+f*(s[v][1]-s[v-1][1])]}}}return null}
+const RedL=L.Layer.extend({op:.9,
+ onAdd(m){this._c=L.DomUtil.create('canvas','leaflet-zoom-hide');this._c.style.pointerEvents='none';m.getPane('red').appendChild(this._c);m.on('moveend zoomend resize',this._draw,this);this._draw()},
+ onRemove(m){this._c.remove();m.off('moveend zoomend resize',this._draw,this)},
+ setOp(o){this.op=o;if(this._map)this._draw()},
+ _draw(){const m=this._map,c=this._c,sz=m.getSize(),dpr=Math.min(2,devicePixelRatio||1),pd=.25,W=Math.round(sz.x*(1+2*pd)),H=Math.round(sz.y*(1+2*pd));
+  const tl=m.containerPointToLayerPoint([-sz.x*pd,-sz.y*pd]).round();L.DomUtil.setPosition(c,tl);
+  c.width=W*dpr;c.height=H*dpr;c.style.width=W+'px';c.style.height=H+'px';
+  const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.lineCap='round';x.lineJoin='round';x.globalAlpha=this.op;
+  const z=m.getZoom(),S=256*2**z,org=m.getPixelOrigin(),ox=org.x+tl.x,oy=org.y+tl.y,gmax=z>=8?15:10;
+  const P=Array.from({length:15},()=>new Path2D()),last=new Int32Array(15).fill(-1),{mx,my,gc}=G;
+  for(let v=1,n=G.n;v<n;v++){const g=gc[v];if(g>=gmax)continue;
+   const xa=mx[v-1]*S-ox,ya=my[v-1]*S-oy,xb=mx[v]*S-ox,yb=my[v]*S-oy;
+   if((xa<0&&xb<0)||(ya<0&&yb<0)||(xa>W&&xb>W)||(ya>H&&yb>H)){last[g]=-1;continue}
+   if(last[g]!==v-1)P[g].moveTo(xa,ya);P[g].lineTo(xb,yb);last[g]=v}
+  for(let g=gmax-1;g>=0;g--){x.strokeStyle=RC[g%5];x.lineWidth=[3,2,1.2][(g/5)|0];x.stroke(P[g])}}
+});
+function pkPos(c,km){for(const ri of G.byName.get(c)||[]){const r=G.R[ri];for(let v=r.o+1;v<r.o+r.n;v++){const a=G.pk[v-1],b=G.pk[v];if(isNaN(a)||isNaN(b))continue;if((km-a)*(km-b)<=0&&a!==b){const f=(km-a)/(b-a);return[G.la[v-1]+f*(G.la[v]-G.la[v-1]),G.lo[v-1]+f*(G.lo[v]-G.lo[v-1])]}}}return null}
 function popKm(c,t){return `<h3>${esc(c)} · km ${t[0]}</h3>${fmt(t[1])} accidentes con víctimas en ${G.NY} años<br>${t[2]} fallecidos · ${t[3]} heridos hospitalizados<br>De noche: ${Math.round(100*t[4]/t[1])} % · Firme mojado: ${Math.round(100*t[5]/t[1])} %<br>Tipo más frecuente: ${esc(t[7])}`}
 
 /* incidencias DGT */
@@ -353,7 +377,7 @@ function capas(){
  $('metDia').onchange=()=>{if($('cMet').checked)drawMet()};$('cMet').onchange=e=>{if(e.target.checked){drawMet();lay.met.addTo(map)}else lay.met.remove()};
  const inSandbox=/claude|claudeusercontent/.test(location.hostname);
  document.querySelectorAll('#bsw button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#bsw button').forEach(x=>x.setAttribute('aria-pressed',x===b));
-  ['vec','ign','sat'].forEach(k=>baseL[k].remove());baseL[b.dataset.b].addTo(map);if(b.dataset.b!=='vec')baseL.vec.remove();
+  ['vec','ign','sat'].forEach(k=>baseL[k]&&baseL[k].remove());if(!baseL.vec&&b.dataset.b==='vec')baseL.vec=baseL.mk();baseL[b.dataset.b].addTo(map);
   $('bhint').textContent=b.dataset.b!=='vec'&&inSandbox?'El mapa del IGN y la ortofoto PNOA se ven en la web publicada; en esta vista previa de Claude no se pueden cargar mapas externos.':''});
  document.querySelectorAll('.nb[data-p]').forEach(b=>b.onclick=()=>{const p=$(b.dataset.p),o=p.hidden;p.hidden=!o;b.setAttribute('aria-pressed',o);if(b.dataset.p==='pInc'&&o){$('pCapas').hidden=true;document.querySelector('.nb[data-p=pCapas]').setAttribute('aria-pressed',false)}});
  document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{$(b.dataset.x).hidden=true;document.querySelector(`.nb[data-p=${b.dataset.x}]`).setAttribute('aria-pressed',false)});
@@ -444,10 +468,10 @@ function incRuta(P){const near=new Set(),rs=new Set();P.forEach(i=>{near.add(Mat
  const nr=(p,r)=>{for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++)if(near.has((Math.round(p[0]*100)+dx)+'_'+(Math.round(p[1]*100)+dy)))return true;return false};
  return D.incidencias.inc.filter(i=>i.p.some(p=>rs.has(i.r)?nr(p,2):nr(p,0)))}
 
-let rLay=null;const red2Dim=()=>lay.red2.eachLayer(l=>l.setStyle({opacity:.35}));
+let rLay=null;const red2Dim=()=>lay.red.setOp(.35);
 function dibujaRuta(R){if(rLay)rLay.remove();rLay=L.layerGroup().addTo(map);
  const ll=R.P.map(i=>[G.la[i],G.lo[i]]);
- L.polyline(ll,{pane:'ruta',color:'#fff',weight:12,opacity:.95}).addTo(rLay);L.polyline(ll,{pane:'ruta',color:'#000',weight:9,opacity:.9}).addTo(rLay);lay.red.eachLayer(l=>l.setStyle&&l.setStyle({opacity:.35}));red2Dim();
+ L.polyline(ll,{pane:'ruta',color:'#fff',weight:12,opacity:.95}).addTo(rLay);L.polyline(ll,{pane:'ruta',color:'#000',weight:9,opacity:.9}).addTo(rLay);red2Dim();
  let seg=null,cc=-1;R.legs.forEach(l=>{const c=l.rr<.5?0:l.rr<.9?1:l.rr<1.5?2:l.rr<2.5?3:4;if(c!==cc){if(seg)seg.addTo(rLay);seg=L.polyline([[G.la[l.a],G.lo[l.a]]],{pane:'ruta',color:RC[c],weight:6,opacity:1});cc=c}seg.addLatLng([G.la[l.b],G.lo[l.b]])});if(seg)seg.addTo(rLay);
  [[R.O,'A'],[R.D,'B']].forEach(([m,t])=>{L.marker([m.la,m.lo],{pane:'pts',icon:L.divIcon({className:'',iconSize:[28,28],iconAnchor:[14,14],html:`<div style="width:28px;height:28px;border-radius:50%;background:#f28c1e;border:3px solid #fff;color:#fff;font-weight:800;display:grid;place-items:center;box-shadow:0 2px 6px #000">${t}</div>`})}).bindTooltip(esc(m.n)).addTo(rLay);
   const n=t==='A'?R.P[0]:R.P[R.P.length-1];L.polyline([[m.la,m.lo],[G.la[n],G.lo[n]]],{pane:'ruta',color:'#f28c1e',weight:2,dashArray:'4 6'}).addTo(rLay)});
@@ -493,7 +517,7 @@ function pinta(R){
  if(innerWidth<=860)$('res').scrollIntoView({behavior:'smooth'});
 }
 function tomtom(R){const la=R.D.la.toFixed(5),lo=R.D.lo.toFixed(5),ua=navigator.userAgent;
- if(/Android/i.test(ua))return`intent://${la},${lo}?q=${la},${lo}#Intent;scheme=geo;package=com.tomtom.gplay.navapp;S.browser_fallback_url=${encodeURIComponent('https://play.google.com/store/apps/details?id=com.tomtom.gplay.navapp')};end`;
+ if(/Android/i.test(ua))return`geo:${la},${lo}?q=${la},${lo}`;
  if(/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1))return`tomtomgo://x-callback-url/navigate?destination=${la},${lo}`;
  return'https://plan.tomtom.com/'}
 function tarjetasWx(W,tit,dep){if(!W||!W.length)return'';const dk=ymd(dep);
@@ -574,7 +598,7 @@ function mapaImg(R){const W=1400,H=900,c=document.createElement('canvas');c.widt
  const poly=(g,fill,st)=>{const rings=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];x.beginPath();rings.forEach(pl=>pl.forEach(r=>r.forEach((p,i)=>{const q=P(p[1],p[0]);i?x.lineTo(...q):x.moveTo(...q)})));x.fillStyle=fill;x.fill('evenodd');if(st){x.strokeStyle=st;x.lineWidth=1;x.stroke()}};
  D.base.world.concat(D.base.nb).forEach(f=>poly(f.g,'#f4f1ea','#c9c3b6'));D.base.ccaa.forEach(f=>poly(f.g,'#fbf9f4','#bdb6a6'));
  x.lineCap='round';x.lineJoin='round';
- G.R.forEach(r=>{x.beginPath();r.s.forEach((p,i)=>{const q=P(p[0],p[1]);i?x.lineTo(...q):x.moveTo(...q)});x.strokeStyle=r.k<=1?'#b8b1a3':'#d3cdbf';x.lineWidth=r.k<=1?2:1.2;x.stroke()});
+ G.R.forEach(r=>{x.beginPath();for(let i=r.o;i<r.o+r.n;i++){const q=P(G.la[i],G.lo[i]);i>r.o?x.lineTo(...q):x.moveTo(...q)};x.strokeStyle=r.k<=1?'#b8b1a3':'#d3cdbf';x.lineWidth=r.k<=1?2:1.2;x.stroke()});
  x.beginPath();R.P.forEach((i,j)=>{const q=P(G.la[i],G.lo[i]);j?x.lineTo(...q):x.moveTo(...q)});x.strokeStyle='#222';x.lineWidth=11;x.stroke();
  R.legs.forEach(l=>{const c=l.rr<.5?0:l.rr<.9?1:l.rr<1.5?2:l.rr<2.5?3:4;x.beginPath();x.moveTo(...P(G.la[l.a],G.lo[l.a]));x.lineTo(...P(G.la[l.b],G.lo[l.b]));x.strokeStyle=RC[c];x.lineWidth=7;x.stroke()});
  x.font='bold 22px sans-serif';x.textAlign='center';x.textBaseline='middle';
