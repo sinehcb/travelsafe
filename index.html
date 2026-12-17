@@ -99,7 +99,7 @@ button,input,select{font:inherit;color:inherit}
    <div class="grp">Tiempo real</div>
    <label class="chk"><input type="checkbox" id="cInc" checked><span class="dot" style="background:#ffcc00"></span>Incidencias DGT<em id="nInc"></em></label>
    <details class="legd"><summary>Ver iconos por tipo de incidencia</summary><div class="leg" id="legInc"></div></details>
-   <label class="chk"><input type="checkbox" id="cAv" checked><span class="dot" style="background:#ff8a00"></span>Avisos AEMET<em id="nAv"></em></label>
+   <label class="chk"><input type="checkbox" id="cAv" checked><span class="dot" style="background:#ff8a00"></span>Avisos AEMET e IPMA<em id="nAv"></em></label>
    <div class="grp">Meteorología</div>
    <label class="chk"><input type="checkbox" id="cMet"><span class="dot" style="background:#59a5ff"></span>Previsión en el mapa</label>
    <select class="dsel" id="metDia" aria-label="Día y hora de la previsión en el mapa"></select>
@@ -182,7 +182,7 @@ button,input,select{font:inherit;color:inherit}
  <h2>Fuentes</h2>
  <p class="hint" id="fAct" style="font-size:13px"></p>
  <div class="fug" id="fug"></div>
- <p class="foot">TravelSafe · iAcere. Datos: DGT (microdatos de accidentes con víctimas y Punto de Acceso Nacional), Instituto Geográfico Nacional (Redes de Transporte, CC BY 4.0), AEMET vía MeteoAlarm, Open‑Meteo (CC BY 4.0), Natural Earth.</p>
+ <p class="foot">TravelSafe · iAcere. Datos: DGT (microdatos de accidentes con víctimas y Punto de Acceso Nacional), Instituto Geográfico Nacional (Redes de Transporte, CC BY 4.0), AEMET e IPMA vía MeteoAlarm, ANSR, © colaboradores de OpenStreetMap (ODbL), Open‑Meteo (CC BY 4.0), Natural Earth.</p>
 </div></section>
 
 <style>
@@ -212,7 +212,7 @@ let D={},map,G,MUN=[],lay={},route=null,baseL={};
 /* ---------- carga ---------- */
 const FILES=['red.bin','tramos','factores','incidencias','avisos','meteo','municipios','base','cartografia'];
 let done=0;
-const VIVO={incidencias:1,avisos:1,meteo:1},VER=Math.floor(Date.now()/3e5),BUILD='20261217-1145';
+const VIVO={incidencias:1,avisos:1,meteo:1},VER=Math.floor(Date.now()/3e5),BUILD='20261217-1240';
 Promise.all(FILES.map(f=>fetch((f.includes('.')?f:f+'.json')+'?v='+(VIVO[f]?VER:BUILD)).then(r=>{if(!r.ok)throw new Error(f);return f.includes('.')?r.arrayBuffer():r.json()}).then(j=>{done++;$('loadT').textContent=`Cargando datos… ${done} de ${FILES.length}`;D[f.split('.')[0]]=j})))
 .then(init).catch(e=>{$('loadT').textContent='No se han podido cargar los datos ('+e.message+'). Recarga la página.'});
 
@@ -227,11 +227,11 @@ function init(){
 const SPD=[110,105,90,80,70,60];
 function hav(a,b,c,d){const R=6371,dl=(c-a)*Math.PI/180,dn=(d-b)*Math.PI/180,x=Math.sin(dl/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
 function buildGraph(){
- const buf=D.red,u=new Uint8Array(buf),dv=new DataView(buf),nR=dv.getUint32(4,true),n=dv.getUint32(8,true),nC=dv.getUint32(12,true),nb=dv.getUint32(16,true);
+ const buf=D.red,u=new Uint8Array(buf),dv=new DataView(buf),VR=dv.getUint32(0,true),nR=dv.getUint32(4,true),n=dv.getUint32(8,true),nC=dv.getUint32(12,true),nb=dv.getUint32(16,true);
  let p=20;const NM=new TextDecoder().decode(u.subarray(p,p+nb)).split('\n');p+=nb;
  const vu=()=>{let x=0,m=1,b;do{b=u[p++];x+=(b&127)*m;m*=128}while(b&128);return x},zz=x=>x&1?-(x+1)/2:x/2;
  const R=new Array(nR),main=new Uint8Array(nR),rd=new Int32Array(n);let o=0;
- for(let i=0;i<nR;i++){const c=vu(),km=vu(),len=vu();R[i]={c:NM[c],k:km>>1,o,n:len};main[i]=km&1;rd.fill(i,o,o+len);o+=len}
+ for(let i=0;i<nR;i++){const c=vu(),km=vu(),len=vu(),pf=VR>=2?vu():0,ps=VR>=2?vu():0;R[i]={c:NM[c],k:km>>1,o,n:len,pf:pf/100,ps:ps/100};main[i]=km&1;rd.fill(i,o,o+len);o+=len}
  const la=new Float64Array(n),lo=new Float64Array(n),pk=new Float64Array(n);
  {let a=0,b=0;for(let i=0;i<n;i++){a+=zz(vu());b+=zz(vu());la[i]=a/1e4;lo[i]=b/1e4}}
  {let q=0;for(let i=0;i<n;i++){const x=vu();if(x===0)pk[i]=NaN;else{q+=zz(x-1);pk[i]=q/10}}}
@@ -254,7 +254,8 @@ function buildGraph(){
  G.T=new Map(Object.entries(D.tramos.t).map(([c,v])=>[c,new Map(v.map(x=>[x[0],x]))]));
  G.NY=D.tramos.anios.length;
  const gc=new Uint8Array(n).fill(255);
- for(const r of G.R){const T=G.T.get(r.c),wg=r.k<=1?0:r.k<=3?1:2;for(let v=r.o+1;v<r.o+r.n;v++){let x=0;const a=pk[v-1],b=pk[v];
+ const REFD=D.factores.ref.acc_km_anio;
+ for(const r of G.R){const T=r.pf?null:G.T.get(r.c),wg=r.k<=1?0:r.k<=3?1:2;for(let v=r.o+1;v<r.o+r.n;v++){let x=r.pf?REFD[r.k]*r.pf:0;const a=pk[v-1],b=pk[v];
   if(T&&!isNaN(a)&&!isNaN(b)){const k0=Math.floor(Math.min(a,b)),k1=Math.floor(Math.max(a,b));let m=0,c=0;for(let k=k0;k<=k1;k++){const t=T.get(k);if(t)m+=t[1];c++}x=m/c/G.NY}
   gc[v]=wg*5+rcls(x)}}
  G.gc=gc;
@@ -316,7 +317,7 @@ function mkMap(){
  const showP=()=>map.getZoom()>=6?pobs.addTo(map):pobs.remove();map.on('zoomend',showP);showP();
  baseL.ign=L.tileLayer('https://www.ign.es/wmts/ign-base?service=WMTS&request=GetTile&version=1.0.0&Format=image/jpeg&layer=IGNBaseTodo&style=default&tilematrixset=GoogleMapsCompatible&TileMatrix={z}&TileRow={y}&TileCol={x}',{maxZoom:17,attribution:'CC BY 4.0 scne.es',pane:'base'});
  baseL.sat=L.tileLayer('https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{-y}.jpeg',{maxZoom:19,attribution:'PNOA CC BY 4.0 scne.es',pane:'base'});
- map.attributionControl.setPrefix(false).addAttribution('DGT · IGN · AEMET · Open‑Meteo · Natural Earth');
+ map.attributionControl.setPrefix(false).addAttribution('DGT · IGN · AEMET · IPMA · ANSR · Open‑Meteo · © OpenStreetMap · Natural Earth');
  // red por siniestralidad
  lay.red=new RedL();lay.red.addTo(map);const neg=[];
  for(const [c,T] of G.T)if(G.byName.has(c))for(const t of T.values())if(t[1]>=6)neg.push([c,t]);
@@ -445,7 +446,7 @@ let PCEN=null;function pcen(){if(PCEN)return PCEN;const S={};MUN.forEach(m=>{(S[
 function avLayer(){const g=L.layerGroup(),by={};D.avisos.av.forEach(a=>{if(a.p==null)return;(by[a.p]=by[a.p]||[]).push(a)});
  Object.entries(by).forEach(([p,A])=>{const c=pcen()[p];if(!c)return;const lv=A.some(a=>a.n==='rojo')?'rojo':A.some(a=>a.n==='naranja')?'naranja':'amarillo';
   L.marker(c,{pane:'pts',icon:L.divIcon({className:'',iconSize:[26,24],iconAnchor:[13,12],html:`<svg width="26" height="24" viewBox="0 0 26 24"><path d="M13 1 25 23H1z" fill="${AVC[lv]}" stroke="#111" stroke-width="1.2"/><path d="M13 9v6M13 18v1" stroke="#111" stroke-width="2.2" stroke-linecap="round"/></svg>`})})
-  .bindPopup(`<h3>Avisos AEMET · ${esc(D.municipios.prov[p])}</h3>`+A.map(a=>`<div style="margin:4px 0"><span class="tag" style="background:${AVC[a.n]}">${a.n}</span>${esc(a.e)} · ${esc(a.z)}<br><small>${fh(a.on)} → ${fh(a.ex)}</small></div>`).join('')).addTo(g)});
+  .bindPopup(`<h3>Avisos ${p>=53?'IPMA':'AEMET'} · ${esc(D.municipios.prov[p])}</h3>`+A.map(a=>`<div style="margin:4px 0"><span class="tag" style="background:${AVC[a.n]}">${a.n}</span>${esc(a.e)} · ${esc(a.z)}<br><small>${fh(a.on)} → ${fh(a.ex)}</small></div>`).join('')).addTo(g)});
  $('nAv').textContent=fmt(D.avisos.av.length);return g}
 const fh=s=>{const d=new Date(s);return isNaN(d)?'':`${DS[d.getDay()]} ${d.getDate()} ${MES[d.getMonth()]} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
 
@@ -472,7 +473,7 @@ function capas(){
 function incPanel(){
  const I=D.incidencias.inc,cut=I.filter(isCut),A=D.avisos.av;let f='todas';
  const draw=()=>{const L2=(f==='cortes'?cut:f==='ruta'&&route?route.inc:I).slice(0,150);
-  $('incB').innerHTML=`<h3>Avisos AEMET vigentes · ${A.length}</h3>`+(A.length?`<ul class="lst">${A.slice().sort((a,b)=>'rojo naranja amarillo'.indexOf(a.n)-'rojo naranja amarillo'.indexOf(b.n)).map(a=>`<li data-p="${a.p}"><span class="n" style="background:${AVC[a.n]}">!</span><span>${esc(a.e)} · ${esc(a.z)}<small>${esc(D.municipios.prov[a.p]||'')} · ${fh(a.on)} → ${fh(a.ex)}</small></span></li>`).join('')}</ul>`:'<p class="hint">No hay avisos activos.</p>')+
+  $('incB').innerHTML=`<h3>Avisos meteorológicos vigentes (AEMET e IPMA) · ${A.length}</h3>`+(A.length?`<ul class="lst">${A.slice().sort((a,b)=>'rojo naranja amarillo'.indexOf(a.n)-'rojo naranja amarillo'.indexOf(b.n)).map(a=>`<li data-p="${a.p}"><span class="n" style="background:${AVC[a.n]}">!</span><span>${esc(a.e)} · ${esc(a.z)}<small>${esc(D.municipios.prov[a.p]||'')} · ${fh(a.on)} → ${fh(a.ex)}</small></span></li>`).join('')}</ul>`:'<p class="hint">No hay avisos activos.</p>')+
   `<h3>Incidencias DGT activas · ${fmt(I.length)}</h3><div class="ifl"><button type="button" data-f="todas" aria-pressed="${f==='todas'}">Todas</button><button type="button" data-f="cortes" aria-pressed="${f==='cortes'}">Cortes · ${cut.length}</button>${route?`<button type="button" data-f="ruta" aria-pressed="${f==='ruta'}">En mi ruta · ${route.inc.length}</button>`:''}</div>
   <ul class="lst">${L2.map((i,k)=>`<li data-i="${I.indexOf(i)}"><span class="n ic">${icoImg('i:'+incCat(i),22)}</span><span>${esc(i.r)}${i.k?' km '+fmt(i.k[0],1):''} · ${esc(incTxt(i))}<small>${esc(i.m)} (${esc(i.pr)})</small></span></li>`).join('')}</ul>${L2.length>=150?'<p class="hint">Se muestran las 150 primeras; todas están en el mapa.</p>':''}<p class="hint">Actualizado: ${fh(D.incidencias.pub)} · Punto de Acceso Nacional de la DGT.</p>`;
   $('incB').querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{f=b.dataset.f;draw()});
@@ -505,13 +506,13 @@ const NIV=[[25,'Bajo','#2f9e6a'],[45,'Moderado','#9cc43a'],[65,'Elevado','#e0b52
 const niv=x=>NIV.find(n=>x<n[0]);
 function evalRuta(P,dep){
  const F=D.factores,ref=F.ref,base=F.base_grav;const gh=F.hora.map(h=>h.grav),gd=F.dia.map(d=>d.grav);
- const out={km:0,min:0,sumR:0,acc:0,mu:0,hg:0,bins:new Map(),legs:[],wx:[],av:new Map(),tipo:{},noche:0,moj:0};
+ const out={ptkm:0,km:0,min:0,sumR:0,acc:0,mu:0,hg:0,bins:new Map(),legs:[],wx:[],av:new Map(),tipo:{},noche:0,moj:0};
  let t=+dep;
  for(let q=1;q<P.length;q++){const a=P[q-1],b=P[q],ra=G.rd[a],rb=G.rd[b];const la=(G.la[a]+G.la[b])/2,lo=(G.lo[a]+G.lo[b])/2;
   const d=hav(G.la[a],G.lo[a],G.la[b],G.lo[b]);const same=ra===rb;const r=G.R[ra];const k=same?r.k:3;const mins=same?d/SPD[k]*60:d+.15;
   const tm=new Date(t+mins*3e4);t+=mins*6e4;out.km+=d;out.min+=mins;
-  let dens=ref.acc_km_anio[k],sev=1,n=0,g=0;
-  if(same&&!isNaN(G.pk[a])&&!isNaN(G.pk[b])){const T=G.T.get(r.c);const k0=Math.floor(Math.min(G.pk[a],G.pk[b])),k1=Math.floor(Math.max(G.pk[a],G.pk[b]));const span=Math.max(1,k1-k0+1),fr=Math.min(1,d/span);
+  let dens=ref.acc_km_anio[k],sev=1,n=0,g=0;const pt=same&&r.pf>0;if(pt){dens*=r.pf;sev=r.ps;out.ptkm+=d}
+  if(!pt&&same&&!isNaN(G.pk[a])&&!isNaN(G.pk[b])){const T=G.T.get(r.c);const k0=Math.floor(Math.min(G.pk[a],G.pk[b])),k1=Math.floor(Math.max(G.pk[a],G.pk[b]));const span=Math.max(1,k1-k0+1),fr=Math.min(1,d/span);
    for(let km=k0;km<=k1;km++){const x=T&&T.get(km);if(!x)continue;n+=x[1]*fr;g+=(x[2]+x[3])*fr;
     const key=r.c+'|'+km;if(!out.bins.has(key)){out.bins.set(key,{c:r.c,x,t:tm,ll:[la,lo]});out.acc+=x[1];out.mu+=x[2];out.hg+=x[3];out.noche+=x[4];out.moj+=x[5];out.tipo[x[7]]=(out.tipo[x[7]]||0)+x[1]}}
    dens=n/G.NY/Math.max(d,.05);sev=Math.min(2.5,Math.max(.5,((g+ref.grav[k]*2)/(n+2))/ref.grav[k]))}
@@ -547,7 +548,7 @@ function calcular(){
   route=R;dibujaRuta(R);pinta(R);incPanel.draw();$('vHint').textContent='';
  },20)}
 function zonas(R){const Z=[];let cur=null;
- R.legs.forEach(l=>{const bad=l.relD*l.sev>=3&&l.c;const why=[];if(bad)why.push('siniestralidad muy alta');if(l.fw>=1.6)why.push(l.why);if(l.fa>=1.6)why.push('aviso AEMET');
+ R.legs.forEach(l=>{const bad=l.relD*l.sev>=3&&l.c;const why=[];if(bad)why.push('siniestralidad muy alta');if(l.fw>=1.6)why.push(l.why);if(l.fa>=1.6)why.push('aviso meteorológico');
   if(why.length){if(cur&&cur.c===l.c){cur.d+=l.d;cur.b=l.b;why.forEach(w=>cur.why.add(w))}else{if(cur)Z.push(cur);cur={c:l.c||'enlace',a:l.a,b:l.b,d:l.d,why:new Set(why),tm:l.tm}}}else{if(cur)Z.push(cur);cur=null}});
  if(cur)Z.push(cur);return Z.filter(z=>z.d>=1.5).map(z=>({...z,why:[...z.why].join(', '),pa:G.pk[z.a],pb:G.pk[z.b]})).sort((a,b)=>b.d-a.d).slice(0,8)}
 function incRuta(P){const near=new Set(),rs=new Set();P.forEach(i=>{near.add(Math.round(G.la[i]*100)+'_'+Math.round(G.lo[i]*100));rs.add(G.R[G.rd[i]].c)});
@@ -575,13 +576,13 @@ function pinta(R){
   <div class="gt"><h2 style="color:${n[2]}">Riesgo ${n[1].toLowerCase()}</h2><p>${esc(R.O.n)} → ${esc(R.D.n)}<br>${DSEM[R.dep.getDay()]} ${R.dep.getDate()} ${MES[R.dep.getMonth()]} · salida ${pad(R.dep.getHours())}:${pad(R.dep.getMinutes())} · llegada ≈ ${pad(arr.getHours())}:${pad(arr.getMinutes())}</p></div></div>
  <div class="kp"><div><small>Distancia</small><b>${fmt(R.km+R.ds*1.3+R.de*1.3)} km</b></div><div><small>Tiempo</small><b>${hm(tot)}</b></div><div><small>Riesgo relativo</small><b>×${fmt(R.R,2)}</b></div>
  <div><small>Accidentes en la ruta</small><b>${fmt(R.acc)}</b></div><div><small>Fallecidos</small><b>${fmt(R.mu)}</b></div><div><small>Heridos hosp.</small><b>${fmt(R.hg)}</b></div></div>
- <p class="hint">Accidentes con víctimas registrados por la DGT en ${D.tramos.anios[0]}–${D.tramos.anios.at(-1)} en los kilómetros que recorres. ×1 es una vía media de su tipo, con buen tiempo y un día laborable por la tarde.</p>
+ <p class="hint">Accidentes con víctimas registrados por la DGT en ${D.tramos.anios[0]}–${D.tramos.anios.at(-1)} en los kilómetros que recorres. ×1 es una vía media de su tipo, con buen tiempo y un día laborable por la tarde.</p>${R.ptkm>1?`<p class="hint" style="color:#f2b84b">${fmt(R.ptkm)} km del recorrido son en Portugal. Allí no hay datos de accidentes por kilómetro ni incidencias en tiempo real: el riesgo se estima con los datos de la ANSR por distrito y tipo de vía, el tiempo y los avisos del IPMA.</p>`:''}
  ${R.ds>8||R.de>8?`<p class="warn">El ${R.ds>25?'origen':'destino'} está a ${fmt(Math.max(R.ds,R.de))} km de la carretera catalogada más cercana: ese tramo no entra en el cálculo.</p>`:''}
  <div class="sec"><h3>Mejor hora para salir ese día<em>índice por hora de salida</em></h3><div class="hr">${R.horas.map((x,i)=>`<i class="${i===cur?'cur':''}" style="height:${Math.max(6,x)}%;background:${niv(x)[2]}" title="${pad(i)}:00 · ${x}"></i>`).join('')}</div><div class="hrl"><span>0 h</span><span>6</span><span>12</span><span>18</span><span>23 h</span></div>
   <p class="hint">${best===cur?'Ya sales a la hora de menos riesgo.':`Saliendo a las <b style="color:#fff">${pad(best)}:00</b> el índice baja a <b style="color:#fff">${R.horas[best]}</b> (ahora ${R.I}).`}</p></div>
  <div class="sec"><h3>Tiempo en la ruta<em>${wkm>0?fmt(wkm)+' km con tiempo adverso':'sin tiempo adverso previsto'}</em></h3>${W.length?`<p class="hint" style="margin:0 0 6px">${esc([...new Set(W.map(l=>l.why))].join(' · '))}</p>`:''}
   ${tarjetasWx(R.wxD,'Destino · '+R.D.n,R.dep)}</div>
- ${R.av.size?`<div class="sec"><h3>Avisos AEMET en tu ruta<em>${R.av.size}</em></h3><ul class="lst">${[...R.av.values()].map(a=>`<li><span class="n" style="background:${AVC[a.n]}">!</span><span>${esc(a.e)} · ${esc(a.z)}<small>${fh(a.on)} → ${fh(a.ex)}</small></span></li>`).join('')}</ul></div>`:''}
+ ${R.av.size?`<div class="sec"><h3>Avisos meteorológicos en tu ruta<em>${R.av.size}</em></h3><ul class="lst">${[...R.av.values()].map(a=>`<li><span class="n" style="background:${AVC[a.n]}">!</span><span>${esc(a.e)} · ${esc(a.z)}<small>${fh(a.on)} → ${fh(a.ex)}</small></span></li>`).join('')}</ul></div>`:''}
  <div class="sec"><h3>Puntos donde extremar la atención<em>${R.pts.length}</em></h3>${R.pts.length?`<ul class="lst" id="lPts">${R.pts.map((p,i)=>`<li data-i="${i}"><span class="n" style="background:#ff3b30;color:#fff">${i+1}</span><span>${esc(p.c)} · km ${p.x[0]}–${p.x[0]+1}<small>${p.x[1]} accidentes · ${p.x[2]} fallecidos · sobre todo ${esc(p.x[7])}${p.x[4]/p.x[1]>.4?' · muchos de noche':''}${p.x[5]/p.x[1]>.3?' · muchos con firme mojado':''}</small></span></li>`).join('')}</ul>`:'<p class="hint">No hay kilómetros con 3 o más accidentes en la ruta.</p>'}</div>
  ${R.zonas.length?`<div class="sec"><h3>Zonas a evitar o pasar con cautela<em>${R.zonas.length}</em></h3><ul class="lst">${R.zonas.map(z=>`<li><span class="n" style="background:#f26d21">!</span><span>${esc(z.c)}${!isNaN(z.pa)&&!isNaN(z.pb)?` · km ${fmt(Math.min(z.pa,z.pb))}–${fmt(Math.max(z.pa,z.pb))}`:''}<small>${fmt(z.d,1)} km · ${esc(z.why)} · paso hacia las ${pad(z.tm.getHours())}:${pad(z.tm.getMinutes())}</small></span></li>`).join('')}</ul></div>`:''}
  <div class="sec"><h3>Incidencias DGT en tu ruta ahora<em>${R.inc.length}</em></h3>${R.inc.length?`<ul class="lst">${R.inc.slice(0,10).map(i=>`<li><span class="n ic">${icoImg('i:'+incCat(i),22)}</span><span>${esc(i.r)}${i.k?' km '+fmt(i.k[0],1):''} · ${esc(incTxt(i))}<small>${esc(i.m)} (${esc(i.pr)})</small></span></li>`).join('')}</ul>`:'<p class="hint">Ninguna activa en este momento.</p>'}</div>
@@ -668,7 +669,7 @@ ${RC.map((c,i)=>`<Style id="r${i}"><LineStyle><color>${abgr(c)}</color><width>6<
 <Folder><name>Puntos donde extremar la atención</name>${R.pts.map((p,i)=>pm(`${i+1}. ${p.c} km ${p.x[0]}`,`<b>${p.x[1]} accidentes con víctimas</b> en ${G.NY} años<br>${p.x[2]} fallecidos · ${p.x[3]} heridos hospitalizados<br>Tipo más frecuente: ${xe(p.x[7])}<br>De noche ${Math.round(100*p.x[4]/p.x[1])} % · firme mojado ${Math.round(100*p.x[5]/p.x[1])} %<br>Paso previsto: ${hhmm(p.t)}`,'pt',p.ll[0],p.ll[1])).join('')}</Folder>
 <Folder><name>Zonas a evitar o pasar con cautela</name>${R.zonas.map(z=>pm(z.c+(!isNaN(z.pa)&&!isNaN(z.pb)?' km '+fmt(Math.min(z.pa,z.pb))+'-'+fmt(Math.max(z.pa,z.pb)):''),`${fmt(z.d,1)} km · ${xe(z.why)}<br>Paso hacia las ${hhmm(z.tm)}`,'zn',G.la[z.a],G.lo[z.a])).join('')}</Folder>
 <Folder><name>Tiempo previsto a la hora de paso</name>${tramosHora(R).map(t=>pm(t.h+':00 · '+(t.w?WXN[t.w.w]:'sin previsión'),xe(wxTxt(t.w))+([...t.why].length?'<br><b>'+xe([...t.why].join(', '))+'</b>':''),'wx',G.la[t.a],G.lo[t.a])).join('')}</Folder>
-<Folder><name>Avisos AEMET</name>${[...R.av.values()].map(a=>{const c=pcen()[a.p]||[R.O.la,R.O.lo];return pm(`Aviso ${a.n}: ${a.e}`,`${xe(a.z)} (${xe(D.municipios.prov[a.p]||'')})<br>${fh(a.on)} → ${fh(a.ex)}`,'zn',c[0],c[1])}).join('')}</Folder>
+<Folder><name>Avisos meteorológicos</name>${[...R.av.values()].map(a=>{const c=pcen()[a.p]||[R.O.la,R.O.lo];return pm(`Aviso ${a.n}: ${a.e}`,`${xe(a.z)} (${xe(D.municipios.prov[a.p]||'')})<br>${fh(a.on)} → ${fh(a.ex)}`,'zn',c[0],c[1])}).join('')}</Folder>
 <Folder><name>Incidencias DGT</name>${R.inc.map(i=>pm(`${isCut(i)?'CORTE':'Incidencia'} ${i.r}${i.k?' km '+fmt(i.k[0],1):''}`,`${xe(i.t)}: ${xe(incTxt(i))}<br>${xe(i.m)} (${xe(i.pr)})<br>Dato DGT de ${fh(D.incidencias.pub)}`,'in',i.p[0][0],i.p[0][1])).join('')}</Folder>
 </Document></kml>`}
 async function guarda(txt,ext,mime,mid='pMsg'){const m=$(mid);m.className='msg';const R=route;const name=`TravelSafe - ${R.O.n} a ${R.D.n} ${ymd(R.dep)}.${ext}`.replace(/[^\p{L}\p{N} _.-]/gu,'');const blob=new Blob([txt],{type:mime});
@@ -714,7 +715,7 @@ function pdf(R){const {jsPDF}=window.jspdf;const d=new jsPDF({unit:'mm',format:'
  const [r1,g1,b1]=hex(n[2]);d.setFillColor(r1,g1,b1);d.roundedRect(M,y,52,30,3,3,'F');d.setTextColor(255);d.setFont('helvetica','bold');d.setFontSize(28);d.text(String(R.I),M+26,y+15,{align:'center'});d.setFontSize(10);d.text('RIESGO '+n[1].toUpperCase(),M+26,y+24,{align:'center'});
  const kx=M+58;[['Riesgo relativo','×'+fmt(R.R,2)],['Accidentes en la ruta',fmt(R.acc)],['Fallecidos',fmt(R.mu)],['Heridos hospitalizados',fmt(R.hg)],['Mejor hora de salida',pad(R.horas.indexOf(Math.min(...R.horas)))+':00 (índice '+Math.min(...R.horas)+')'],['Incidencias DGT ahora',String(R.inc.length)]].forEach((k2,i)=>{const cx=kx+(i%2)*50,cy=y+(i>>1)*10;d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(110);d.text(k2[0],cx,cy+3);d.setFont('helvetica','bold');d.setFontSize(11);d.setTextColor(30);d.text(k2[1],cx,cy+8)});
  if(window.qrcode){try{const q=qrcode(0,'L');q.addData(gmaps(R,false));q.make();const N=q.getModuleCount(),sz=26,c=sz/N;d.setFillColor(255);d.rect(Wd-M-sz,y-2,sz,sz,'F');d.setFillColor(20,20,20);for(let r=0;r<N;r++)for(let k=0;k<N;k++)if(q.isDark(r,k))d.rect(Wd-M-sz+k*c,y-2+r*c,c+.02,c+.02,'F');d.setFontSize(6.5);d.setTextColor(90);d.text('Abrir la ruta en Google Maps',Wd-M-sz/2,y+sz+1,{align:'center'})}catch(e){}}
- y+=36;T(`Accidentes con víctimas registrados por la DGT entre ${D.tramos.anios[0]} y ${D.tramos.anios.at(-1)} en los kilómetros del recorrido. Riesgo relativo ×1 = vía media de su tipo, con buen tiempo, un día laborable por la tarde.`,{s:8.5,c:[100,106,112],g:4});
+ y+=36;T(`Accidentes con víctimas registrados por la DGT entre ${D.tramos.anios[0]} y ${D.tramos.anios.at(-1)} en los kilómetros del recorrido. Riesgo relativo ×1 = vía media de su tipo, con buen tiempo, un día laborable por la tarde.`+(R.ptkm>1?` En Portugal (${fmt(R.ptkm)} km) el riesgo es aproximado: datos de la ANSR por distrito y tipo de vía, sin accidentes por kilómetro ni incidencias en tiempo real.`:''),{s:8.5,c:[100,106,112],g:4});
  // mapa
  const img=mapaImg(R);const mh=(Wd-2*M)*900/1400;d.addImage(img,'JPEG',M,y,Wd-2*M,mh);y+=mh+3;
  d.setFontSize(8);RC.forEach((c,i)=>{const [a,b,e]=hex(c);d.setFillColor(a,b,e);d.rect(M+i*26,y,6,3,'F');d.setTextColor(80);d.text(['muy bajo','bajo','medio','alto','muy alto'][i],M+i*26+8,y+2.6)});d.text('Cuadros rojos: puntos donde extremar la atención',M+132,y+2.6);y+=8;
@@ -734,7 +735,7 @@ function pdf(R){const {jsPDF}=window.jspdf;const d=new jsPDF({unit:'mm',format:'
  tr.forEach(t=>{const w=t.w;T(`${t.h} · ${fmt(t.km)} km · ${w?`${WXN[w.w]}, ${w.tn}°/${w.tx}°, lluvia ${fmt(w.p,1)} mm, rachas ${w.g} km/h${w.v<5?', visibilidad '+w.v+' km':''}`:'sin previsión para esa fecha'}${t.why.size?' → '+[...t.why].join(', '):''}`,{s:9})});
  H2('Previsión a 14 días');
  [[R.wxO,'Origen: '+R.O.n],[R.wxD,'Destino: '+R.D.n]].forEach(([W2,t])=>{T(t,{s:10,b:1,g:1});T(W2.map(x=>`${DS[x.f.getDay()]} ${x.f.getDate()}: ${WXN[x.w].toLowerCase()} ${x.tn}°/${x.tx}°${x.sn>0?' nieve '+fmt(x.sn,1)+' cm':x.p>.5?' lluvia '+fmt(x.p,1)+' mm':''}`).join(' · '),{s:8.5,c:[70,76,82],g:3})});
- H2('Avisos de AEMET en la ruta');
+ H2('Avisos meteorológicos en la ruta (AEMET e IPMA)');
  if(!R.av.size)T('Ningún aviso vigente en las provincias que cruzas a tu hora de paso.');[...R.av.values()].forEach(a=>T(`• Nivel ${a.n}: ${a.e} en ${a.z} (${D.municipios.prov[a.p]}), de ${fh(a.on)} a ${fh(a.ex)}.`,{s:9.5}));
  H2('Incidencias de la DGT en la ruta (en el momento de generar el informe)');
  if(!R.inc.length)T('Ninguna activa.');R.inc.slice(0,25).forEach(i=>T(`• ${i.r}${i.k?' km '+fmt(i.k[0],1):''} · ${i.t}: ${incTxt(i)} · ${i.m} (${i.pr})`,{s:9}));
@@ -743,17 +744,20 @@ function pdf(R){const {jsPDF}=window.jspdf;const d=new jsPDF({unit:'mm',format:'
  const tp=Object.entries(R.tipo).sort((a,b)=>b[1]-a[1]).slice(0,6);if(tp.length){const tt=tp.reduce((a,b)=>a+b[1],0);tp.forEach(([k2,v])=>{const w2=(Wd-2*M-60)*v/tp[0][1];d.setFontSize(9);d.setTextColor(50);d.text(k2,M,y+3);d.setFillColor(242,140,30);d.rect(M+42,y,w2,4,'F');d.text(Math.round(100*v/tt)+' %',M+44+w2,y+3.2);y+=6})}
  y+=2;H2('Cómo se calcula y fuentes');
  T('Ruta más rápida sobre la red de carreteras del IGN (Redes de Transporte 2026). Para cada kilómetro, densidad y gravedad de los accidentes con víctimas de la DGT comparadas con la media de su tipo de vía, multiplicadas por los factores de hora y día de la semana obtenidos de los mismos datos, por la previsión meteorológica a la hora de paso (Open-Meteo) y por los avisos de AEMET. Índice = 100·(1-e^(-R/1,9)). Las vías locales sin catalogar no se incluyen. El índice es orientativo y no sustituye a la información oficial de la DGT (etraffic.dgt.es) y de AEMET (aemet.es). Consulta el estado de las carreteras antes de salir.',{s:8.5,c:[90,96,102]});
- T('Fuentes: DGT, microdatos de accidentes con víctimas '+D.tramos.anios.join(', ')+' y Punto de Acceso Nacional (DATEX II); Instituto Geográfico Nacional, Redes de Transporte 2026 (CC BY 4.0); AEMET a través de MeteoAlarm; Open-Meteo (CC BY 4.0).',{s:8.5,c:[90,96,102]});
+ T('Fuentes: DGT, microdatos de accidentes con víctimas '+D.tramos.anios.join(', ')+' y Punto de Acceso Nacional (DATEX II); Instituto Geográfico Nacional, Redes de Transporte 2026 (CC BY 4.0); AEMET e IPMA a través de MeteoAlarm; ANSR, Relatório Anual de Sinistralidade 2024; red de Portugal © colaboradores de OpenStreetMap (ODbL); Open-Meteo (CC BY 4.0).',{s:8.5,c:[90,96,102]});
  const np=d.getNumberOfPages();for(let i=1;i<=np;i++){d.setPage(i);d.setFontSize(7.5);d.setTextColor(140);d.text(san(`TravelSafe · ${R.O.n} > ${R.D.n} · página ${i} de ${np}`),Wd-M,290,{align:'right'})}
  return d.output('blob')}
 
 /* ---------- fuentes ---------- */
 function fuentes(){const F=D.factores;
- $('fAct').textContent=`Incidencias DGT: ${fh(D.incidencias.pub)} · Avisos AEMET: ${fh(D.avisos.act)} · Previsión: desde ${fh(D.meteo.t0)}`;
+ $('fAct').textContent=`Incidencias DGT: ${fh(D.incidencias.pub)} · Avisos AEMET e IPMA: ${fh(D.avisos.act)} · Previsión: desde ${fh(D.meteo.t0)}`;
  const S=[['Accidentes con víctimas (microdatos)','DGT · DGT en cifras',`${fmt(F.nacc)} accidentes en vías interurbanas, ${F.anios[0]}–${F.anios.at(-1)}, con carretera, PK, hora, día y condiciones.`,'https://www.dgt.es/menusecundario/dgt-en-cifras/','s','Anual'],
  ['Incidencias en tiempo real','DGT · Punto de Acceso Nacional (DATEX II)','Obras, cortes, retenciones, accidentes y meteorología en la vía; las mismas que muestra etraffic.','https://nap.dgt.es/','a','Cada 15 min'],
  ['Red de carreteras de España','Instituto Geográfico Nacional · Redes de Transporte (CC BY 4.0)','Todas las carreteras catalogadas (estatales, autonómicas y provinciales) con su nombre, tipo de vía y puntos kilométricos (2026).','https://centrodedescargas.cnig.es/CentroDescargas/redes-transporte','s','Anual'],
  ['Avisos meteorológicos','AEMET · Meteoalerta, vía MeteoAlarm','Avisos amarillos, naranjas y rojos por zona, con su inicio y fin.','https://www.aemet.es/es/eltiempo/prediccion/avisos','a','Cada hora'],
+ ['Avisos meteorológicos de Portugal','IPMA · vía MeteoAlarm','Avisos amarillos, naranjas y rojos por distrito.','https://www.ipma.pt/pt/otempo/prev-sam/','a','Cada 15 min'],
+ ['Siniestralidad en Portugal','ANSR · Relatório Anual de Sinistralidade 2024','Accidentes con víctimas, fallecidos y heridos graves por distrito y por tipo de vía. Portugal no publica los accidentes por carretera y kilómetro: en Portugal el riesgo es aproximado.','https://observatorioansr.pt/','s','Anual'],
+ ['Red de carreteras de Portugal','© Colaboradores de OpenStreetMap (ODbL)','Autopistas, IP, IC, estradas nacionais, regionais y municipais, enlazadas con la red española en la frontera.','https://www.openstreetmap.org/copyright','s','Anual'],
  ['Previsión a 14 días','Open‑Meteo (CC BY 4.0)','Temperatura, lluvia, nieve, rachas, visibilidad y tipo de tiempo cada 6 horas en 169 puntos de España.','https://open-meteo.com/','a','4 veces al día'],
  ['Municipios','Instituto Geográfico Nacional · Poblaciones (CC BY 4.0)','Situación de la capital de cada municipio, que se usa como origen y destino del viaje (IGR_POBLACIONES 2024, scne.es).','https://www.ign.es/','s','Anual'],
  ['Cartografía base','Natural Earth · IGN','Límites, ciudades y lagos (dominio público). En la web publicada: mapa base del IGN y ortofoto PNOA.','https://www.ign.es/','s','Estable']];

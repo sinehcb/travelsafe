@@ -47,20 +47,31 @@ def incidencias():
 EV = {'rain': 'lluvia', 'thunderstorm': 'tormentas', 'coastalevent': 'fenómenos costeros', 'fog': 'niebla', 'snow': 'nieve', 'wind': 'viento',
       'low-temperature': 'temperaturas mínimas', 'high-temperature': 'temperaturas máximas', 'snow-ice': 'nieve y hielo', 'ice': 'hielo',
       'dust': 'polvo en suspensión', 'avalanches': 'aludes', 'forest-fire': 'incendios', 'rain-flood': 'lluvias e inundaciones'}
+PT_DIST = ['Aveiro', 'Beja', 'Braga', 'Bragança', 'Castelo Branco', 'Coimbra', 'Évora', 'Faro', 'Guarda', 'Leiria', 'Lisboa',
+           'Portalegre', 'Porto', 'Santarém', 'Setúbal', 'Viana do Castelo', 'Vila Real', 'Viseu']
+def prov_pt(z):
+    return 53 + PT_DIST.index(z) if z in PT_DIST else None
 def avisos():
     A = '{http://www.w3.org/2005/Atom}'; C = '{urn:oasis:names:tc:emergency:cap:1.2}'
-    root = ET.fromstring(get('https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-spain'))
     L = []; now = datetime.datetime.now(datetime.timezone.utc)
-    for e in root.iter(A + 'entry'):
+    for pais, fp in (('spain', prov), ('portugal', prov_pt)):
+      try:
+        root = ET.fromstring(get('https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-' + pais))
+      except Exception as ex:
+        if pais == 'spain': raise
+        print('ERROR avisos portugal', ex); continue
+      for e in root.iter(A + 'entry'):
         g = lambda k: e.findtext(C + k) or ''
         try:
             if datetime.datetime.fromisoformat(g('expires')) < now: continue
         except Exception: pass
-        col = (re.match(r'(\w+)', e.findtext(A + 'title') or '') or [None, ''])[1].lower()
+        col = (re.match(r'(\w+)', e.findtext(A + 'title') or g('event') or '') or [None, ''])[1].lower()
         if col not in ('yellow', 'orange', 'red'): continue
-        ev = re.sub(r'^(Moderate|Severe|Extreme) ', '', g('event').replace(' warning', ''))
-        L.append({'z': g('areaDesc'), 'p': prov(g('areaDesc')), 'n': {'yellow': 'amarillo', 'orange': 'naranja', 'red': 'rojo'}[col],
-                  'e': EV.get(ev.lower(), ev), 'on': g('onset'), 'ex': g('expires')})
+        ev = g('event')
+        ev = re.sub(r'^(Yellow|Orange|Red) ', '', ev); ev = re.sub(r'^(Moderate|Severe|Extreme) ', '', ev); ev = re.sub(r' [Ww]arning$', '', ev)
+        k = ev.lower().replace(' event', '').replace(' ', '-').replace('coastal', 'coastalevent')
+        L.append({'z': g('areaDesc') + (' (Portugal)' if pais == 'portugal' else ''), 'p': fp(g('areaDesc')), 'n': {'yellow': 'amarillo', 'orange': 'naranja', 'red': 'rojo'}[col],
+                  'e': EV.get(k, EV.get(ev.lower(), ev)), 'on': g('onset'), 'ex': g('expires'), 'f': 'IPMA' if pais == 'portugal' else 'AEMET'})
     act = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=1))).strftime('%Y-%m-%dT%H:%M')
     guardar('avisos', {'act': act, 'av': L}); print('avisos', len(L))
 

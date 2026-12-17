@@ -41,7 +41,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: meteo.json
-          key: meteo-${{ steps.hora.outputs.bloque }}
+          key: meteo-188-${{ steps.hora.outputs.bloque }}
       - name: data
         run: |
           if [ "${{ steps.cache.outputs.cache-hit }}" != "true" ] || [ "${{ inputs.meteo }}" = "true" ]; then
